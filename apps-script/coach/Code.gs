@@ -75,7 +75,7 @@ function getClientData(clientId) {
     .slice(0, 5);
   const k = readSheet_(CLIENT_SHEET).filter(r => String(r.clientId) === clientId)[0] || {};
   out.profile = { nama: String(k.nama || '') };
-  PROFILE_FIELDS.forEach(f => { out.profile[f] = k['profil_' + f] instanceof Date ? iso_(k['profil_' + f]).slice(0, 10) : String(k['profil_' + f] || ''); });
+  PROFILE_FIELDS.forEach(f => { out.profile[f] = k['profil_' + f] instanceof Date ? iso_(k['profil_' + f]).slice(0, 10) : String(k['profil_' + f] || ''); }); // tanggal sudah dirapikan di readSheet_
   out.ai = readSheet_(AI_SHEET)
     .filter(r => String(r.clientId) === clientId)
     .map(toRecord_)
@@ -263,15 +263,32 @@ function iso_(v) {
 }
 
 function readSheet_(name) {
-  const sh = openSS_().getSheetByName(name);
+  const ss = openSS_(), sh = ss.getSheetByName(name);
   if (!sh || sh.getLastRow() < 2) return [];
-  const values = sh.getDataRange().getValues();
+  const range = sh.getDataRange(), values = range.getValues(), shown = range.getDisplayValues();
+  const tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
   const headers = values[0].map(String);
-  return values.slice(1).map(row => {
+  return values.slice(1).map((row, r) => {
     const o = {};
-    headers.forEach((h, i) => { o[h] = row[i]; });
+    headers.forEach((h, i) => { o[h] = sheetValue_(row[i], shown[r + 1][i], tz, h); });
     return o;
   });
+}
+
+// Kolom waktu kejadian (Date asli), tidak diubah jadi tanggal saja
+const TIMESTAMP_COLS = ['submittedAt', 'pertamaKali', 'terakhirAktif', 'aiSentAt', 'aiAnalyzedAt', 'reportAt', 'savedAt'];
+// Sheets otomatis mengubah teks "21:25" jadi waktu bertanggal 30-12-1899 dan "1988-03-02" jadi tanggal.
+// Kembalikan ke teks seperti yang diisi: jam → "HH:MM" (dari tampilan sel, supaya tidak kena
+// selisih zona waktu historis tahun 1899), tanggal tanpa jam → "yyyy-MM-dd" di zona waktu sheet.
+function sheetValue_(v, shown, tz, header) {
+  if (!(v instanceof Date)) return v;
+  if (v.getFullYear() < 1900) {
+    const m = String(shown || '').match(/(\d{1,2}):(\d{2})/);
+    return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : Utilities.formatDate(v, tz, 'HH:mm');
+  }
+  if (TIMESTAMP_COLS.indexOf(header) === -1 && FORMS.concat([SESSION_SHEET, MEAS_SHEET]).indexOf(header) === -1 &&
+      Utilities.formatDate(v, tz, 'HH:mm:ss') === '00:00:00') return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  return v;
 }
 
 // Baris sheet → objek yang aman dikirim ke browser (tanggal jadi ISO string).
@@ -292,7 +309,8 @@ function clean_(v) {
   if (typeof v === 'boolean') return v ? 'Ya' : 'Tidak';
   let s = (typeof v === 'object') ? JSON.stringify(v) : String(v);
   s = s.slice(0, MAX_CELL);
-  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  // ' di depan = simpan sebagai teks: cegah rumus, dan cegah Sheets mengubah jam/tanggal jadi nilai waktu
+  return /^[=+\-@\t\r]/.test(s) || /^\d{1,2}[:.]\d{2}([:.]\d{2})?$/.test(s) || /^\d{4}-\d{1,2}-\d{1,2}/.test(s) ? "'" + s : s;
 }
 
 function cleanRaw_(raw) {

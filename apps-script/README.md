@@ -106,6 +106,16 @@ Kode Apps Script **tidak** ikut ter-update otomatis dari GitHub. Setiap kali `Co
 
 **Batas body fat**: `BF_TARGET` (20% pria / 28% wanita, target coach) dan `BF_OBESITAS` (25% / 35%, definisi obesitas yang lazim di penelitian) di `coach/Index.html`. Referensi jurnal tampil di bawah tabel Antropometri.
 
+**Flag otomatis berbasis aturan** (dihitung di Console, juga untuk data lama, sumber "Aturan"):
+- **GERD + PPI rutin**: refluks/GERD dan rutin minum obat lambung (opsi intake atau nama obat omeprazole, lansoprazole, dll.). Kalau PPI rutin tanpa keluhan refluks tetap muncul sebagai pengingat.
+- **Vitamin D di atas batas atas**:
+  - dosis suplemen > 4.000 IU/hari (batas atas IOM 2011 untuk usia ≥ 9 th, Ross dkk., doi:10.1210/jc.2010-2704). Dosis mingguan dibagi 7, mcg × 40.
+  - atau kadar 25(OH)D > 50 ng/mL (125 nmol/L).
+  - Dibaca dari teks obat intake, catatan sesi, catatan pengukuran, dan catatan klien.
+- **PAR-Q+ tidak konsisten**: jawaban "Tidak" yang bertentangan dengan riwayat penyakit, tensi tercatat ≥ 140/90, keluhan pusing saat berdiri, obat resep penyakit kronis, atau cedera/nyeri sendi.
+
+**Jam & tanggal di sheet**: Collector dan Coach menyimpan jam ("21:25") dan tanggal ("1988-03-02") sebagai teks. Data lama yang sudah diubah Sheets jadi nilai waktu (tanggal 30-12-1899) dibaca ulang dari tampilan sel, jadi Console dan prompt AI menampilkan "21:25", bukan tanggal 1899.
+
 **Hasil untuk pengisi**: semua orang (klien & publik) melihat **gambaran umum** tanpa angka mentah dan saran spesifik.
 - MCTQ: chronotype + deskripsi, posisi di spektrum, status social jet lag.
 - PSQI: kategori + arti umum + area yang paling berpengaruh.
