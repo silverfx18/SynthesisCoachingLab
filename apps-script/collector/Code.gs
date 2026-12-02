@@ -75,7 +75,8 @@ function clean_(v) {
   if (typeof v === 'boolean') return v ? 'Ya' : 'Tidak';
   let s = (typeof v === 'object') ? JSON.stringify(v) : String(v);
   s = s.slice(0, MAX_CELL);
-  return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+  // ' di depan = simpan sebagai teks: cegah rumus, dan cegah Sheets mengubah jam/tanggal jadi nilai waktu
+  return /^[=+\-@\t\r]/.test(s) || /^\d{1,2}[:.]\d{2}([:.]\d{2})?$/.test(s) || /^\d{4}-\d{1,2}-\d{1,2}/.test(s) ? "'" + s : s;
 }
 
 // raw = [{s, q, v}] → JSON string terbatas. Disimpan sebagai teks biasa.

@@ -503,6 +503,77 @@ function renderMain() {
 }
 
 /* ── Flags ───────────────────────────────────────────────────────────── */
+/* ── Aturan flag otomatis dari isi jawaban (dihitung ulang di Console, berlaku juga untuk data lama) ── */
+const PPI_RE = /omeprazol|lansoprazol|pantoprazol|esomeprazol|rabeprazol|dexlansoprazol|\bppi\b|proton pump/i;
+// Obat resep penyakit kronis yang umum (nama generik / sebagian kata, ejaan Indonesia & Inggris)
+const RX_RE = /metformin|glimepirid|glibenkl|glibencl|gliklazid|gliclazid|insulin|sitagliptin|vildagliptin|empagliflozin|dapagliflozin|amlodip|nifedip|kaptopril|captopril|lisinopril|ramipril|candesartan|valsartan|losartan|telmisartan|irbesartan|bisoprolol|propranolol|furosemid|hidroklorotiazid|hydrochlorothiazid|\bhctz\b|spironolakton|spironolacton|atorvastatin|simvastatin|rosuvastatin|levotiroksin|levothyrox|euthyrox|tiamazol|thiamazol|propiltiourasil|allopurinol|kolkisin|colchicin|salbutamol|budesonid|fluticason|warfarin|clopidogrel|aspilet|asetosal|metilprednisolon|methylprednisolon|prednison|metotreksat|methotrexat/i;
+const VIT_D_UL = 4000; // IU/hari, usia ≥ 9 th (IOM 2011, Ross dkk., doi:10.1210/jc.2010-2704)
+
+// Angka gaya Indonesia/Inggris: "10.000", "10,000", "5rb", "50 ribu"
+function parseAmount(numTxt, mult) {
+  let n = String(numTxt).trim();
+  n = /^\d{1,3}([.,]\d{3})+$/.test(n) ? n.replace(/[.,]/g, '') : n.replace(',', '.');
+  const v = parseFloat(n);
+  return isFinite(v) ? v * (/^(rb|ribu|k)$/i.test(mult || '') ? 1000 : 1) : null;
+}
+// Cari dosis vitamin D (IU/hari) & kadar 25(OH)D di teks bebas. Mengembalikan daftar temuan.
+function vitDFindings(text) {
+  const out = [];
+  // Per item (dipisah ; baris baru, atau koma + spasi) supaya dua sebutan vitamin D tidak tercampur
+  String(text || '').split(/[;\n]|,\s+/).forEach(item => {
+    const m = item.match(/(vit(?:amin)?\.?\s*d3?\b|\bd3\b|kolekalsiferol|cholecalciferol)(.{0,60})/i);
+    if (!m) return;
+    const seg = m[2];
+    const lab = seg.match(/(\d+(?:[.,]\d+)?)\s*(ng\s*\/\s*ml|nmol\s*\/\s*l)/i);
+    if (lab) {
+      const v = parseFloat(lab[1].replace(',', '.')), ng = /nmol/i.test(lab[2]) ? v / 2.5 : v;
+      if (ng > 50) out.push(`kadar 25(OH)D ${lab[1]} ${lab[2].replace(/\s/g, '')} (> 50 ng/mL / 125 nmol/L)`);
+      return;
+    }
+    const d = seg.match(/(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)\s*(rb|ribu|k)?\s*(iu|ui|unit|mcg|µg|ug|mikrogram)?/i);
+    if (!d || (!d[3] && !d[2])) return;
+    let iu = parseAmount(d[1], d[2]);
+    if (iu == null) return;
+    if (/mcg|µg|ug|mikrogram/i.test(d[3] || '')) iu *= 40;
+    const kali = seg.match(/(\d+)\s*x/i), perMinggu = /(\/|per|se|tiap)\s*(minggu|mgg|pekan|week)|seminggu|mingguan|weekly/i.test(seg);
+    const n = kali ? +kali[1] : 1;
+    const daily = perMinggu ? iu * n / 7 : /(\/|per|se|tiap)\s*hari|sehari|daily/i.test(seg) ? iu * n : iu;
+    if (daily > VIT_D_UL) out.push(`dosis vitamin D ± ${fmt(daily, 0)} IU/hari ("${(m[1] + seg).trim().slice(0, 50)}") di atas batas atas ${fmt(VIT_D_UL, 0)} IU/hari`);
+  });
+  return out;
+}
+
+function ruleFlags() {
+  const f = [], d = intakeData();
+  const kron = String(d.kronis || ''), kel = String(d.keluhan || ''), obat = String(d.obat || ''), cerna = String(d.riwayatCerna || '');
+  // 1. GERD / refluks + obat lambung (PPI) rutin
+  const gerd = /refluks|gerd|asam naik|asam lambung/i.test([d.gejala, kron, kel].join(' '));
+  const ppi = /rutin minum obat lambung/i.test(cerna) || PPI_RE.test(obat);
+  if (ppi) f.push({ t: gerd
+    ? 'GERD + PPI rutin: keluhan refluks masih ada walau rutin minum obat lambung. Gali pemicu (porsi & jam makan malam, kopi, rokok, BB) dan sarankan evaluasi dokter soal durasi PPI; pemakaian jangka panjang dikaitkan dengan kekurangan B12, magnesium, zat besi & kalsium'
+    : 'PPI (obat lambung) rutin: tanyakan durasi & resep dokter; pemakaian jangka panjang dikaitkan dengan kekurangan B12, magnesium, zat besi & kalsium', src: 'Aturan' });
+  // 2. Vitamin D di atas batas atas (dosis suplemen atau kadar darah) dari teks bebas
+  const s = lastSession();
+  const teks = [obat, d.alergi, CD.profile && CD.profile.catatanKlien, s && Object.values(s.data || {}).join(' ; '),
+    ...(CD.measurements || []).map(r => measVal(r, 'catatan'))].filter(Boolean).join(' ; ');
+  vitDFindings(teks).forEach(x => f.push({ t: `Vitamin D di atas batas atas: ${x}. Cek kebutuhan & sarankan konsultasi dokter`, src: 'Aturan' }));
+  // 3. PAR-Q+ "Tidak" tapi jawaban lain menunjukkan sebaliknya
+  const no = i => d['parq' + i] === 'Tidak', bad = [];
+  const jantung = kron.split(/,\s*/).filter(x => /hipertensi|jantung/i.test(x));
+  if (no(1) && jantung.length) bad.push(`no. 1 (jantung/tekanan darah) "Tidak", tapi riwayat: ${jantung.join(', ')}`);
+  const tn = [d.tensi, ...(CD.measurements || []).map(r => measVal(r, 'tensi'))].map(x => String(x || '').match(/(\d{2,3})\s*\/\s*(\d{2,3})/)).filter(Boolean).find(t => +t[1] >= 140 || +t[2] >= 90);
+  if (no(1) && !jantung.length && tn) bad.push(`no. 1 "Tidak", tapi tensi tercatat ${tn[1]}/${tn[2]}`);
+  if (no(3) && /pusing saat berdiri/i.test(kel)) bad.push('no. 3 (pusing/pingsan) "Tidak", tapi keluhan: pusing saat berdiri');
+  const lain = kron.split(/,\s*/).filter(x => x && !/^tidak ada/i.test(x) && !/hipertensi|jantung/i.test(x));
+  if (no(4) && lain.length) bad.push(`no. 4 (penyakit kronis lain) "Tidak", tapi riwayat: ${lain.join(', ')}`);
+  const rx = obat.match(RX_RE);
+  if (no(5) && (rx || /rutin minum obat lambung/i.test(cerna))) bad.push(`no. 5 (obat resep penyakit kronis) "Tidak", tapi tercatat: ${rx ? rx[0] : 'obat lambung rutin'}`);
+  const cedera = String(d.cedera || ''), sendi = kel.split(/,\s*/).filter(x => /nyeri sendi|punggung/i.test(x));
+  if (no(6) && ((cedera && !/^tidak ada$/i.test(cedera)) || sendi.length)) bad.push(`no. 6 (tulang/sendi/otot) "Tidak", tapi tercatat: ${[cedera && !/^tidak ada$/i.test(cedera) ? 'cedera ' + cedera : '', ...sendi].filter(Boolean).join(', ')}`);
+  if (bad.length) f.push({ t: `PAR-Q+ tidak konsisten: ${bad.join('; ')}. Konfirmasi ulang saat sesi sebelum latihan intens`, src: 'Aturan' });
+  return f;
+}
+
 function allFlags() {
   const f = [];
   const d = intakeData();
@@ -517,6 +588,7 @@ function allFlags() {
   if (re) String(re.flags || '').split(' | ').filter(Boolean).forEach(x => f.push({ t: x, src: 'Re-assessment ' + (re.fase || '') }));
   const lm = (CD.measurements || []).slice(-1)[0];
   if (lm && lm.data.flags) f.push({ t: lm.data.flags, src: 'Antropometri ' + fmtDate(lm.data.tanggalUkur) });
+  f.push(...ruleFlags());
   const c = CLIENTS.find(x => x.clientId === CUR);
   if (c && c.needsAi) f.push({ t: `🤖 Ada data baru sejak ${c.aiSentAt ? 'terakhir disalin ke Claude (' + fmtDate(c.aiSentAt) + ')' : 'awal'}, belum dianalisis AI`, src: 'Sistem' });
   return f;
@@ -1296,7 +1368,11 @@ function bodyTargets() {
   const tm = tb ? tb / 100 : null;
   if (tm) { t.w.ideal = 22.9 * tm * tm; t.w.idealLo = 18.5 * tm * tm; }
   if (r.bbMaxFat) t.w.bf = r.bbMaxFat;
-  const diff = (v, target, unit, dd) => v == null || target == null ? '' : v > target ? `${fmt(v - target, dd)} ${unit} di atas` : 'sudah di bawah batas';
+  // Bandingkan nilai yang sudah dibulatkan seperti yang ditampilkan; acuan "< batas" → tepat di batas belum lolos
+  const rnd = (v, dd) => Math.round(v * Math.pow(10, dd)) / Math.pow(10, dd);
+  const over = (v, target, dd) => rnd(v, dd) >= target;
+  const diff = (v, target, unit, dd) => { if (v == null || target == null) return ''; const x = rnd(v, dd);
+    return x > target ? `${fmt(x - target, dd)}${unit ? ' ' + unit : ''} di atas batas` : x === target ? 'tepat di batas (belum di bawah)' : 'di bawah batas'; };
   if (tm) t.rows.push({ k: 'BB ideal (BMI Asia 18,5–22,9)', now: bb != null ? `${fmt(bb, 1)} kg` : '–', target: `${fmt(t.w.idealLo, 1)}–${fmt(t.w.ideal, 1)} kg`,
     gap: bb == null ? '' : bb > t.w.ideal ? `turun ${fmt(bb - t.w.ideal, 1)} kg ke batas atas` : bb < t.w.idealLo ? `naik ${fmt(t.w.idealLo - bb, 1)} kg` : 'dalam rentang', tone: bb == null ? '' : bb > t.w.ideal || bb < t.w.idealLo ? 'bad' : 'ok' });
   if (r.bbMaxFat) t.rows.push({ k: `BB dengan BF target coach (${L ? BF_TARGET.L : BF_TARGET.P}%)`, now: `${fmt(bb, 1)} kg`, target: `≤ ${fmt(r.bbMaxFat, 1)} kg`,
@@ -1306,11 +1382,11 @@ function bodyTargets() {
     const asia = L ? 90 : 80, whtr = tb ? 0.5 * tb : null, ketat = whtr != null ? Math.min(asia, whtr) : asia;
     t.rows.push({ k: `Lingkar ${wLbl} maks.`, now: w != null ? `${fmt(w, 1)} cm` : '–', target: `< ${asia} cm (Asia)${whtr != null ? ` · ≤ ${fmt(whtr, 1)} cm (½ tinggi)` : ''}`,
       gap: w == null ? '' : w >= ketat ? `turun ${fmt(w - ketat, 1)} cm` : 'di bawah batas', tone: w == null ? '' : w >= ketat ? 'bad' : 'ok' });
-    if (r.whr != null) t.rows.push({ k: 'Rasio pinggang–panggul', now: fmt(r.whr, 2), target: `< ${L ? '0,90' : '0,85'}`, gap: diff(r.whr, L ? 0.9 : 0.85, '', 2), tone: r.whr >= (L ? 0.9 : 0.85) ? 'bad' : 'ok' });
+    if (r.whr != null) t.rows.push({ k: 'Rasio pinggang–panggul', now: fmt(r.whr, 2), target: `< ${L ? '0,90' : '0,85'}`, gap: diff(r.whr, L ? 0.9 : 0.85, '', 2), tone: over(r.whr, L ? 0.9 : 0.85, 2) ? 'bad' : 'ok' });
     if (bf != null) { const tg = L ? BF_TARGET.L : BF_TARGET.P, ob = L ? BF_OBESITAS.L : BF_OBESITAS.P;
       t.rows.push({ k: 'Body fat (BIA)', now: `${fmt(bf, 1)}%`, target: `≤ ${tg}% (target coach) · obesitas ≥ ${ob}%`, gap: bf > tg ? `turun ${fmt(bf - tg, 1)} poin` : 'tercapai', tone: bf >= ob ? 'bad' : bf > tg ? 'mid' : 'ok' }); }
   }
-  if (r.whtr != null) t.rows.push({ k: 'Rasio pinggang–tinggi', now: fmt(r.whtr, 2), target: '< 0,50', gap: diff(r.whtr, 0.5, '', 2), tone: r.whtr >= 0.5 ? 'bad' : 'ok' });
+  if (r.whtr != null) t.rows.push({ k: 'Rasio pinggang–tinggi', now: fmt(r.whtr, 2), target: '< 0,50', gap: diff(r.whtr, 0.5, '', 2), tone: over(r.whtr, 0.5, 2) ? 'bad' : 'ok' });
   const vis = num(m.visceral);
   if (vis != null) t.rows.push({ k: 'Visceral fat (alat)', now: fmt(vis, 0), target: '1–9 normal · 10–14 tinggi · ≥ 15 sangat tinggi', gap: vis >= 15 ? 'sangat tinggi' : vis >= 10 ? 'tinggi' : 'normal', tone: vis >= 15 ? 'bad' : vis >= 10 ? 'mid' : 'ok', note: 'skala Omron/Tanita; tergantung merek alat' });
   // Vital
