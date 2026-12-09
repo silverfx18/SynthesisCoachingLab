@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>PSQI — Pittsburgh Sleep Quality Index</title>
 <link rel="icon" type="image/png" href="Logo.png">
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
     --teal: #2F9794;
     --teal-light: #3db8b4;
-    --teal-dark: #1e6b69;
+    --teal-dark: #1e6b69; --teal-btn:#247a77;
     --cream: #faf3ea;
     --cream2: #e7e2da;
     --dark: #0e181d;
@@ -21,7 +21,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     background: var(--cream);
     color: var(--dark);
     min-height: 100vh;
@@ -135,7 +135,7 @@
 
   .header-badge {
     display: inline-block;
-    background: var(--teal);
+    background: var(--teal-btn);
     color: white;
     font-size: 9px;
     font-weight: 700;
@@ -146,7 +146,7 @@
     margin-bottom: 10px;
   }
   .header h1 {
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: clamp(20px, 4vw, 30px);
     font-weight: 800;
     color: var(--cream);
@@ -213,7 +213,7 @@
     border: 1.5px solid var(--cream2);
     border-radius: 6px;
     padding: 9px 12px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: 14px;
     color: var(--dark);
     background: var(--cream);
@@ -238,7 +238,7 @@
     gap: 12px;
   }
   .comp-number {
-    background: var(--teal);
+    background: var(--teal-btn);
     color: white;
     font-size: 11px;
     font-weight: 700;
@@ -248,7 +248,7 @@
     flex-shrink: 0;
   }
   .component-header h2 {
-    font-family: 'DM Serif Display', serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: 15px;
     color: var(--cream);
     font-weight: 400;
@@ -290,7 +290,7 @@
     border: 1.5px solid var(--cream2);
     border-radius: 6px;
     padding: 9px 12px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: 14px;
     color: var(--dark);
     background: var(--cream);
@@ -372,7 +372,7 @@
     border: 1.5px solid var(--cream2);
     border-radius: 6px;
     padding: 6px 10px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: 12px;
     color: var(--dark);
     background: white;
@@ -399,7 +399,7 @@
     background: linear-gradient(90deg, var(--teal), var(--teal-light));
   }
   .score-panel h3 {
-    font-family: 'DM Serif Display', serif;
+    font-family: 'Montserrat', sans-serif;
     color: var(--cream);
     font-size: 18px;
     margin-bottom: 20px;
@@ -427,7 +427,7 @@
     font-size: 22px;
     font-weight: 700;
     color: var(--teal-light);
-    font-family: 'DM Serif Display', serif;
+    font-family: 'Montserrat', sans-serif;
   }
   .score-card-max { font-size: 12px; color: var(--muted); }
 
@@ -442,7 +442,7 @@
     margin-bottom: 16px;
   }
   .total-label { color: var(--cream); font-weight: 600; font-size: 15px; }
-  .total-number { font-size: 32px; font-weight: 700; color: var(--teal-light); font-family: 'DM Serif Display', serif; }
+  .total-number { font-size: 32px; font-weight: 700; color: var(--teal-light); font-family: 'Montserrat', sans-serif; }
 
   .interpretation {
     font-size: 13px;
@@ -468,7 +468,7 @@
     padding: 14px 24px;
   }
   .guide-header h3 {
-    font-family: 'DM Serif Display', serif;
+    font-family: 'Montserrat', sans-serif;
     color: white;
     font-size: 16px;
     font-weight: 400;
@@ -512,7 +512,7 @@
   .btn {
     padding: 12px 24px;
     border-radius: 8px;
-    font-family: 'DM Sans', sans-serif;
+    font-family: 'Montserrat', sans-serif;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
@@ -521,7 +521,7 @@
     letter-spacing: 0.5px;
   }
   .btn-primary {
-    background: var(--teal);
+    background: var(--teal-btn);
     color: white;
   }
   .btn-primary:hover { background: var(--teal-dark); transform: translateY(-1px); }
@@ -530,7 +530,7 @@
     color: var(--teal);
     border: 1.5px solid var(--teal);
   }
-  .btn-secondary:hover { background: var(--teal); color: white; }
+  .btn-secondary:hover { background: var(--teal-btn); color: white; }
 
   /* FOOTER */
   .footer {
