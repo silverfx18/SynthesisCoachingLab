@@ -21,9 +21,7 @@
   --lion-text: #a97a1a;
   --bear: #7a5a43;
   --wolf: #3a3a6e;
-  --sjl-low: #2F9794;
-  --sjl-mid: #c4622d;
-  --sjl-high: #9e3a32;
+  /* social jet lag memakai 4 level status (SCL.STATUS di shared.js, brand/tokens.css) */
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body { font-family: 'Montserrat', sans-serif; background: var(--cream); color: var(--dark); }
@@ -224,9 +222,10 @@ body { font-family: 'Montserrat', sans-serif; background: var(--cream); color: v
 .sjl-section { padding: 20px 32px; border-bottom: 1px solid var(--cream2); }
 .sjl-row { display: flex; align-items: center; gap: 16px; margin-top: 10px; }
 .sjl-badge { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 90px; padding: 12px; border-radius: 10px; text-align: center; flex-shrink: 0; }
-.sjl-badge .sjl-hrs { font-size: 20px; font-weight: 900; color: white; line-height: 1; }
-.sjl-badge .sjl-lbl { font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,0.8); margin-top: 2px; }
-.sjl-badge .sjl-status { font-size: 9px; font-weight: 700; color: white; margin-top: 4px; }
+.sjl-badge { border: 2px solid; }
+.sjl-badge .sjl-hrs { font-size: 20px; font-weight: 900; color: inherit; line-height: 1; }
+.sjl-badge .sjl-lbl { font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: inherit; margin-top: 2px; }
+.sjl-badge .sjl-status { font-size: 11px; font-weight: 700; color: inherit; margin-top: 4px; display: flex; align-items: center; gap: 4px; justify-content: center; }
 .sjl-desc { flex: 1; }
 .sjl-analogy { font-size: 12px; font-weight: 700; color: var(--dark); margin-bottom: 4px; }
 .sjl-detail { font-size: 11px; color: var(--muted); line-height: 1.6; }
@@ -475,7 +474,7 @@ body { font-family: 'Montserrat', sans-serif; background: var(--cream); color: v
         <div class="calc-item"><div class="calc-item-label">SD Kerja</div><div class="calc-item-val" id="rSdW">—</div><div class="calc-item-sub">Durasi tidur</div></div>
         <div class="calc-item"><div class="calc-item-label">SD Bebas</div><div class="calc-item-val" id="rSdF">—</div><div class="calc-item-sub">Durasi tidur</div></div>
         <div class="calc-item"><div class="calc-item-label">SD Rata-rata</div><div class="calc-item-val" id="rSdAvg">—</div><div class="calc-item-sub">Per minggu</div></div>
-        <div class="calc-item"><div class="calc-item-label">Sleep Debt</div><div class="calc-item-val" id="rDebt">—</div><div class="calc-item-sub">Utang tidur/malam</div></div>
+        <div class="calc-item"><div class="calc-item-label">Selisih tidur (sleep debt)</div><div class="calc-item-val" id="rDebt">—</div><div class="calc-item-sub">per malam</div></div>
       </div>
     </div>
 
@@ -688,28 +687,26 @@ function hitungMCTQ() {
 
   const cd = chronoData[cType];
 
-  let sjlColor, sjlStatusTxt, sjlAnalogy, sjlDetail;
+  // sjlKey = kategori internal (sama dengan SJL_TXT di Coach Console); label & level tampil lewat SCL.statusOf('sjl', ...)
+  let sjlKey, sjlAnalogy, sjlDetail;
   if (sjl < 1) {
-    sjlColor = 'var(--sjl-low)';
-    sjlStatusTxt = 'RENDAH ✅';
+    sjlKey = 'Rendah';
     sjlAnalogy = 'Seperti tetap di kota yang sama setiap hari — tidak ada jet lag.';
-    sjlDetail = 'Jam biologis dan jadwal sosialmu selaras. Kondisi ideal — tubuhmu tidak perlu "menyesuaikan diri" setiap awal minggu.';
+    sjlDetail = 'Jam biologis dan jadwal sosialmu selaras. Stabil, pertahankan.';
   } else if (sjl < 2) {
-    sjlColor = 'var(--sjl-mid)';
-    sjlStatusTxt = 'SEDANG ⚠️';
+    sjlKey = 'Sedang';
     sjlAnalogy = 'Ibarat pindah timezone WIB → WITA setiap Senin, balik lagi setiap Jumat.';
-    sjlDetail = 'Ada misalignment antara jam biologis dan jadwal sosial. Ini bisa mempengaruhi metabolisme, mood, dan energi awal minggu.';
+    sjlDetail = 'Ada sedikit selisih antara jam biologis dan jadwal sosialmu. Biasanya terasa pada energi dan mood di awal minggu. Ini bisa dirapikan bertahap.';
   } else if (sjl < 3) {
-    sjlColor = 'var(--sjl-high)';
-    sjlStatusTxt = 'TINGGI ❌';
+    sjlKey = 'Tinggi';
     sjlAnalogy = 'Ibarat pindah timezone WIB → WIT (Jakarta → Jayapura) setiap Senin pagi.';
     sjlDetail = 'Social jet lag signifikan. Riset menunjukkan SJL >2 jam berkorelasi dengan peningkatan risiko metabolik, mood tidak stabil, dan penurunan performa kognitif.';
   } else {
-    sjlColor = 'var(--sjl-high)';
-    sjlStatusTxt = 'SANGAT TINGGI ❌';
+    sjlKey = 'Sangat tinggi';
     sjlAnalogy = 'Ibarat terbang Jakarta → Tokyo setiap Senin pagi, balik setiap Jumat.';
-    sjlDetail = 'Social jet lag ekstrem. Level misalignment yang sangat serius. Perlu strategi penyesuaian bertahap.';
+    sjlDetail = 'Selisih ritme hari kerja dan hari bebasmu besar (3 jam atau lebih). Ini prioritas untuk dibahas bersama coach, dengan penyesuaian jadwal yang bertahap.';
   }
+  const sjlSt = SCL.statusOf('sjl', sjlKey), sjlLv = SCL.STATUS[sjlSt.lv];
 
   const specPct = spectrumPercent(chronoH);
 
@@ -743,9 +740,13 @@ function hitungMCTQ() {
   document.getElementById('rFokus').textContent = cd.fokus;
   document.getElementById('rOlahraga').textContent = cd.olahraga;
 
-  document.getElementById('sjlBadge').style.background = sjlColor;
+  const sjlBadge = document.getElementById('sjlBadge');
+  sjlBadge.style.background = sjlLv.bg;
+  sjlBadge.style.borderColor = sjlLv.fill;
+  sjlBadge.style.color = sjlLv.fg;
+  sjlBadge.title = 'Status: ' + SCL.statusText(sjlSt.lv);
   document.getElementById('sjlHrs').textContent = durFmt(sjl);
-  document.getElementById('sjlStatus').textContent = sjlStatusTxt;
+  document.getElementById('sjlStatus').innerHTML = SCL.statusIcon(sjlSt.lv, 13) + '<span>' + sjlSt.label + '</span>';
   document.getElementById('sjlAnalogy').textContent = sjlAnalogy;
   document.getElementById('sjlDetail').textContent = sjlDetail;
 
@@ -785,7 +786,7 @@ function hitungMCTQ() {
     ], SCL.briefHtml(`Chronotype: ${hewan ? hewan + ' · ' : ''}${cd.name.charAt(0) + cd.name.slice(1).toLowerCase()}`, cd.about, animals[cd.animal],
       SCL.briefSpectrum('Posisimu di spektrum chronotype', specPct, ['🦁 Lion · pagi', '🐻 Bear', '🐺 Wolf · malam']) +
       SCL.briefBlock('Social jet lag', 'Selisih ritme tidur hari kerja dan hari bebas. ' + sjlAnalogy,
-        { t: sjlStatusTxt.replace(/[^A-Za-z ]/g, '').trim().toLowerCase().replace(/^./, c => c.toUpperCase()), tone: sjl < 1 ? 'baik' : sjl < 2 ? 'sedang' : 'perhatian' })));
+        { t: sjlSt.label, tone: sjlSt.lv })));
   }
   document.getElementById('resultSection').style.display = 'block';
   setTimeout(()=> document.getElementById('resultSection').scrollIntoView({behavior:'smooth'}), 100);

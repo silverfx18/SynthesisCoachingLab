@@ -90,7 +90,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--cream);color:var(--dar
   .skor-box { padding: 12px !important; }
   .skor-val { font-size: 30px !important; }
   .skor-label { font-size: 9px !important; }
-  .skor-cat { font-size: 10px !important; padding: 3px 10px !important; }
+  .skor-cat .lv { font-size: 10px !important; padding: 3px 10px !important; }
 
   /* PETA KONDISI */
   .plot-section { 
@@ -234,7 +234,7 @@ body.versi-stres .skor-row{grid-template-columns:1fr;}
 .skor-label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin-bottom:6px;}
 .skor-val{font-size:32px;font-weight:900;color:var(--teal);line-height:1;}
 .skor-max{font-size:11px;color:var(--muted);margin-top:2px;}
-.skor-cat{font-size:10px;font-weight:700;margin-top:6px;padding:3px 10px;border-radius:20px;display:inline-block;}
+.skor-cat{margin-top:6px;display:inline-block;}
 
 /* PLOT */
 .plot-section{padding:20px 28px;border-bottom:1px solid var(--cream2);}
@@ -247,20 +247,22 @@ body.versi-stres .skor-row{grid-template-columns:1fr;}
 .plot-main{flex:1;}
 .plot-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,60px);gap:4px;}
 .plot-cell{border-radius:6px;position:relative;display:flex;align-items:center;justify-content:center;height:60px;transition:all .2s;}
-.star{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:26px;filter:drop-shadow(0 2px 6px rgba(0,0,0,0.35));}
+.star{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:26px;color:inherit;}
 .plot-x-labels{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px;}
 .plot-x-label{font-size:9px;font-weight:600;color:var(--muted);text-align:center;}
 .plot-x-title{text-align:center;font-size:8px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:4px;}
 
 /* Warna sel plot */
-.cell-green   {background:#d5f5e3;}
-.cell-yellow  {background:#fef9c3;}
-.cell-orange  {background:#fde8c8;}
-.cell-red     {background:#fad7d3;}
-.cell-green.active   {background:#2F9794;}
-.cell-yellow.active  {background:#f1c40f;}
-.cell-orange.active  {background:#c4622d;}
-.cell-red.active     {background:#9e3a32;}
+.plot-cell .lv-ico{position:absolute;top:5px;left:6px;}
+.cell-stabil    {background:var(--green-bg);color:#1e6b69;}
+.cell-dijaga    {background:var(--yellow-bg);color:#8a5a00;}
+.cell-perhatian {background:var(--orange-bg);color:#9a4515;}
+.cell-prioritas {background:var(--red-bg);color:#8e2f27;}
+.plot-cell.active{box-shadow:inset 0 0 0 3px currentColor;}
+.cell-stabil.active    {background:#2F9794;color:#0e181d;}
+.cell-dijaga.active    {background:#e0a526;color:#0e181d;}
+.cell-perhatian.active {background:#c4622d;color:#fff;}
+.cell-prioritas.active {background:#9e3a32;color:#fff;}
 
 /* HASIL BOX */
 .hasil-box{margin:16px 28px 8px;border-radius:10px;padding:16px 20px;border:2px solid;}
@@ -423,26 +425,27 @@ body.versi-stres .skor-row{grid-template-columns:1fr;}
         <div class="plot-y-axis">
           <div class="plot-y-title">Kualitas Tidur ↑</div>
           <div class="plot-y-labels">
-            <div class="plot-y-label">Perlu<br>Perhatian</div>
-            <div class="plot-y-label">Bisa Lebih<br>Optimal</div>
-            <div class="plot-y-label">Restoratif</div>
+            <div class="plot-y-label">Perlu<br>perhatian</div>
+            <div class="plot-y-label">Perlu<br>dijaga</div>
+            <div class="plot-y-label">Stabil</div>
           </div>
         </div>
         <div class="plot-main">
           <div class="plot-grid" id="plotGrid">
-            <div class="plot-cell cell-yellow"  data-row="0" data-col="0"></div>
-            <div class="plot-cell cell-orange"  data-row="0" data-col="1"></div>
-            <div class="plot-cell cell-red"     data-row="0" data-col="2"></div>
-            <div class="plot-cell cell-green"   data-row="1" data-col="0"></div>
-            <div class="plot-cell cell-yellow"  data-row="1" data-col="1"></div>
-            <div class="plot-cell cell-orange"  data-row="1" data-col="2"></div>
-            <div class="plot-cell cell-green"   data-row="2" data-col="0"></div>
-            <div class="plot-cell cell-green"   data-row="2" data-col="1"></div>
-            <div class="plot-cell cell-yellow"  data-row="2" data-col="2"></div>
+            <!-- Kelas & ikon sel diisi dari level interpretasi[baris][kolom] (initPeta), supaya peta selalu sama dengan narasi -->
+            <div class="plot-cell" data-row="0" data-col="0"></div>
+            <div class="plot-cell" data-row="0" data-col="1"></div>
+            <div class="plot-cell" data-row="0" data-col="2"></div>
+            <div class="plot-cell" data-row="1" data-col="0"></div>
+            <div class="plot-cell" data-row="1" data-col="1"></div>
+            <div class="plot-cell" data-row="1" data-col="2"></div>
+            <div class="plot-cell" data-row="2" data-col="0"></div>
+            <div class="plot-cell" data-row="2" data-col="1"></div>
+            <div class="plot-cell" data-row="2" data-col="2"></div>
           </div>
           <div class="plot-x-labels">
-            <div class="plot-x-label">Rendah</div>
-            <div class="plot-x-label">Sedang</div>
+            <div class="plot-x-label">Terkendali</div>
+            <div class="plot-x-label">Mulai terasa</div>
             <div class="plot-x-label">Tinggi</div>
           </div>
           <div class="plot-x-title">Tingkat Stress →</div>
@@ -457,13 +460,13 @@ body.versi-stres .skor-row{grid-template-columns:1fr;}
     </div>
 
     <div class="kendala-container">
-      <div class="kendala-head">Analisis Kendala Utama Anda</div>
+      <div class="kendala-head">Area yang bisa jadi fokus</div>
       <div class="kendala-sec">
-        <div class="kendala-title">⚠️ Faktor Stress Dominan:</div>
+        <div class="kendala-title">Area stres yang paling terasa:</div>
         <ul class="kendala-list" id="stressKendalaList"></ul>
       </div>
       <div class="kendala-sec only-gabung">
-        <div class="kendala-title">🌙 Faktor Gangguan Tidur Dominan:</div>
+        <div class="kendala-title">Area tidur yang paling terasa:</div>
         <ul class="kendala-list" id="tidurKendalaList"></ul>
       </div>
     </div>
@@ -518,18 +521,16 @@ const tidurItems = [
 
 const scaleLabels = ['Tidak\npernah','Hampir\ntdk pernah','Kadang-\nkadang','Cukup\nsering','Sangat\nsering'];
 
-// HELPER: Kategori & Warna (Consolidated)
+// HELPER: Kategori
+// labels = NILAI DATA yang disimpan ke Hub (dipakai Console & riwayat): jangan diubah.
+// Label tampilan, level, ikon & warna diambil dari peta tampilan SCL.statusOf('stres' | 'tidur', label) di shared.js.
 const categoryConfig = {
   stress: {
     labels: ['Rendah','Sedang','Tinggi'],
-    colors: ['var(--green)','var(--yellow)','var(--red)'],
-    backgrounds: ['#f1faf9','#fdf6e3','#fbecea'],
     compute: s => s <= 13 ? 0 : s <= 26 ? 1 : 2 // pembagian PSS-10 yang lazim dipakai: 0–13 / 14–26 / 27–40
   },
   tidur: {
     labels: ['Perlu Perhatian','Bisa Lebih Optimal','Restoratif'],
-    colors: ['var(--red)','var(--orange)','var(--green)'],
-    backgrounds: ['#fbecea','#fbeee6','#f1faf9'],
     compute: t => t <= 12 ? 2 : t <= 21 ? 1 : 0
   }
 };
@@ -587,11 +588,11 @@ function buildTidur() {
       div.innerHTML = `<div class="q-text"><span class="q-num">B1.</span>${item.text}</div>
       <div class="dur-options">
         <label class="dur-btn"><input type="radio" name="t0" value="1">
-          <div class="dur-box"><div class="dur-jam">7–9 jam</div><div class="dur-skor">Skor 1 · Optimal</div></div></label>
+          <div class="dur-box"><div class="dur-jam">7–9 jam</div><div class="dur-skor">Skor 1 · Sesuai anjuran</div></div></label>
         <label class="dur-btn"><input type="radio" name="t0" value="3">
-          <div class="dur-box"><div class="dur-jam">6–7 / 9–10 jam</div><div class="dur-skor">Skor 3 · Borderline</div></div></label>
+          <div class="dur-box"><div class="dur-jam">6–7 / 9–10 jam</div><div class="dur-skor">Skor 3 · Sedikit di luar anjuran</div></div></label>
         <label class="dur-btn"><input type="radio" name="t0" value="5">
-          <div class="dur-box"><div class="dur-jam">&lt;6 / &gt;10 jam</div><div class="dur-skor">Skor 5 · Perlu perhatian</div></div></label>
+          <div class="dur-box"><div class="dur-jam">&lt;6 / &gt;10 jam</div><div class="dur-skor">Skor 5 · Jauh dari anjuran</div></div></label>
       </div>`;
     } else {
       div.innerHTML = `<div class="q-text"><span class="q-num">B${i+1}.</span>${item.text}</div>
@@ -613,27 +614,27 @@ const tidurCat  = t => categoryConfig.tidur.compute(t);
 // (jalur assessment utama; kualitas tidur diambil dari PSQI supaya tidak dobel).
 const VERSI_STRES = new URLSearchParams(location.search).get('versi') === 'stres';
 const STRES_TXT = [
-  { title:'Stres Terkendali', warna:'var(--green)', narasi:'Stresmu saat ini terkendali. Kamu punya cara yang cukup baik untuk menghadapi tekanan sehari-hari. Kenali apa yang membantumu tetap tenang, lalu jaga kebiasaan itu.' },
-  { title:'Stres Mulai Terasa', warna:'var(--yellow)', narasi:'Stresmu ada di level menengah. Belum darurat, tapi biasanya sudah cukup untuk mulai terasa di tidur, pola makan, atau energi. Ini saat yang baik untuk mulai memperhatikan sumbernya.' },
-  { title:'Stres Sedang Tinggi', warna:'var(--red)', narasi:'Stresmu sedang tinggi. Kondisi seperti ini biasanya ikut mempengaruhi tidur, nafsu makan, dan energi. Jangan ditanggung sendiri: bicarakan dengan orang yang kamu percaya, dan bila terasa berat, dengan tenaga profesional.' }
+  { title:'Stres Terkendali', lv:'stabil', narasi:'Stresmu saat ini terkendali. Kamu punya cara yang cukup baik untuk menghadapi tekanan sehari-hari. Kenali apa yang membantumu tetap tenang, lalu jaga kebiasaan itu.' },
+  { title:'Stres Mulai Terasa', lv:'dijaga', narasi:'Stresmu ada di level menengah. Biasanya ini mulai terasa di tidur, pola makan, atau energi. Ini saat yang baik untuk mengenali sumbernya.' },
+  { title:'Stres Sedang Tinggi', lv:'perhatian', narasi:'Stresmu sedang tinggi. Kondisi seperti ini biasanya ikut mempengaruhi tidur, nafsu makan, dan energi. Jangan ditanggung sendiri: bicarakan dengan orang yang kamu percaya, dan bila terasa berat, dengan psikolog atau dokter.' }
 ];
 
-// INTERPRETASI MATRIX (3x3 = tidur × stress)
+// INTERPRETASI MATRIX (3x3 = tidur × stress). lv = level status (shared.js SCL.STATUS); peta 3×3 memakai level yang sama.
 const interpretasi = [
   [
-    { title:'Fokus Perbaiki Tidur', warna:'var(--yellow)', narasi:'Stresmu masih terkendali, tapi tidurmu belum pulih dengan baik. Ini bisa karena kebiasaan tidur yang kurang konsisten, lingkungan kamar, atau ritme tubuhmu yang belum ketemu. Perlu dieksplorasi lebih dalam bersama tenaga profesional.' },
-    { title:'Dua Masalah, Satu Loop', warna:'var(--orange)', narasi:'Stres mulai menanjak dan kualitas tidurmu juga terganggu. Keduanya punya cara memperparah satu sama lain — stres bikin susah tidur, kurang tidur bikin stres makin berat. Pilih satu yang paling terasa mengganggu, dan mulai dari situ.' },
-    { title:'Perlu Perhatian Sekarang', warna:'var(--red)', narasi:'Stres tinggi dan tidur yang buruk adalah kombinasi yang berat. Tubuhmu tidak punya ruang untuk pulih. Kondisi ini sulit diputus sendiri karena keduanya terus saling memperkuat. Sangat disarankan untuk segera berkonsultasi dengan tenaga profesional.' }
+    { title:'Fokus Perbaiki Tidur', lv:'dijaga', narasi:'Stresmu masih terkendali, tapi tidurmu belum pulih dengan baik. Ini bisa karena kebiasaan tidur yang kurang konsisten, lingkungan kamar, atau ritme tubuhmu yang belum ketemu. Perlu dieksplorasi lebih dalam bersama tenaga profesional.' },
+    { title:'Stres dan Tidur Saling Terkait', lv:'perhatian', narasi:'Stres yang mulai naik dan tidur yang belum memulihkan sering saling memengaruhi: stres membuat sulit tidur, dan kurang tidur membuat stres terasa lebih berat. Kabar baiknya, cukup mulai dari satu sisi. Pilih yang paling terasa, lalu kita rapikan bersama.' },
+    { title:'Prioritas: Beri Ruang untuk Pulih', lv:'prioritas', narasi:'Stresmu sedang tinggi dan tidurmu belum memulihkan. Keduanya saling memengaruhi, jadi wajar kalau terasa sulit diurai sendirian. Ini prioritas yang akan kita bahas bersama di sesi. Kami juga sangat menyarankan kamu segera berkonsultasi dengan dokter atau psikolog, supaya dukunganmu lengkap.' }
   ],
   [
-    { title:'Ada Ruang untuk Lebih Baik', warna:'var(--green)', narasi:'Kondisi cukup baik. Stresmu rendah dan tidur masih oke. Tapi ada ruang untuk ditingkatkan — terutama di konsistensi jam tidur. Kualitas tidur yang benar-benar restoratif itu beda rasanya.' },
-    { title:'Mulai Perhatikan Sebelum Terlambat', warna:'var(--yellow)', narasi:'Stres dan tidur keduanya ada di zona tengah. Belum darurat, tapi kalau salah satunya memburuk, yang lain biasanya ikut. Cari tahu mana yang lebih mengganggu dan tangani duluan.' },
-    { title:'Stres Tinggi, Tidur Masih Bertahan', warna:'var(--orange)', narasi:'Stresmu tinggi, tapi tidurmu masih cukup — untuk sekarang. Ini sinyal yang perlu direspons, bukan ditunggu. Tanpa intervensi, tidurmu kemungkinan besar akan ikut terdampak dalam waktu dekat.' }
+    { title:'Ada Ruang untuk Lebih Baik', lv:'stabil', narasi:'Kondisi cukup baik. Stresmu rendah dan tidur masih oke. Tapi ada ruang untuk ditingkatkan — terutama di konsistensi jam tidur. Kualitas tidur yang benar-benar restoratif itu beda rasanya.' },
+    { title:'Stres dan Tidur di Zona Tengah', lv:'dijaga', narasi:'Stres dan tidurmu sama-sama di zona tengah. Biasanya keduanya bergerak bersama, jadi merapikan satu sisi sering ikut membantu sisi lain. Pilih yang paling terasa dan mulai dari situ.' },
+    { title:'Stres Tinggi, Tidur Masih Terjaga', lv:'perhatian', narasi:'Stresmu sedang tinggi, sementara tidurmu masih cukup terjaga. Itu modal yang baik. Supaya tetap begitu, stres layak jadi fokus sesi berikutnya.' }
   ],
   [
-    { title:'Kondisi Bagus, Pertahankan', warna:'var(--green)', narasi:'Stres terkendali dan tidurmu restoratif. Ini kondisi yang bagus — dan bukan kebetulan. Ada sesuatu yang kamu lakukan dengan benar. Identifikasi kebiasaan itu dan jaga konsistensinya.' },
-    { title:'Tidur Oke, Tapi Stres Mulai Naik', warna:'var(--yellow)', narasi:'Tidurmu masih bagus dan itu modal besar. Tapi stres mulai meningkat dan kalau dibiarkan, tidurmu yang jadi korban pertama. Cari sumber stres utamamu sekarang sebelum mulai mengganggu hidupmu.' },
-    { title:'Stres Tinggi — Jangan Tunggu Tidurmu Ikut Rusak', warna:'var(--orange)', narasi:'Tidurmu masih terjaga meski stresmu tinggi. Itu baik. Tapi ini bukan kondisi yang bisa terus dipertahankan tanpa aksi. Stres yang tidak ditangani cepat atau lambat akan menggerus kualitas tidurmu. Prioritaskan manajemen stres sekarang.' }
+    { title:'Stabil, Pertahankan', lv:'stabil', narasi:'Stres terkendali dan tidurmu restoratif. Ini kondisi yang bagus — dan bukan kebetulan. Ada sesuatu yang kamu lakukan dengan benar. Identifikasi kebiasaan itu dan jaga konsistensinya.' },
+    { title:'Tidur Stabil, Stres Mulai Naik', lv:'dijaga', narasi:'Tidurmu masih baik, dan itu modal besar. Stres mulai naik, jadi ini waktu yang pas untuk mengenali sumbernya selagi tidurmu masih terjaga.' },
+    { title:'Tidur Terjaga, Stres Jadi Fokus', lv:'perhatian', narasi:'Tidurmu tetap memulihkan meski stresmu sedang tinggi, dan itu patut dihargai. Agar tetap begitu, mengelola stres layak jadi fokus sesi kita sekarang.' }
   ]
 ];
 
@@ -728,17 +729,11 @@ function hitung() {
   document.getElementById('rStressVal').textContent = sStress;
   document.getElementById('rTidurVal').textContent  = sTidur;
 
-  // Update kategori stress
-  const sCatEl = document.getElementById('rStressCat');
-  sCatEl.textContent = categoryConfig.stress.labels[sc];
-  sCatEl.style.background = categoryConfig.stress.backgrounds[sc];
-  sCatEl.style.color = categoryConfig.stress.colors[sc];
-
-  // Update kategori tidur
-  const tCatEl = document.getElementById('rTidurCat');
-  tCatEl.textContent = categoryConfig.tidur.labels[tc];
-  tCatEl.style.background = categoryConfig.tidur.backgrounds[tc];
-  tCatEl.style.color = categoryConfig.tidur.colors[tc];
+  // Kategori: label tampilan + ikon level lewat peta tampilan (nilai data tetap)
+  const stS = SCL.statusOf('stres', categoryConfig.stress.labels[sc]);
+  const stT = SCL.statusOf('tidur', categoryConfig.tidur.labels[tc]);
+  document.getElementById('rStressCat').innerHTML = SCL.statusChip(stS.lv, stS.label, { size: 11 });
+  document.getElementById('rTidurCat').innerHTML = SCL.statusChip(stT.lv, stT.label, { size: 11 });
 
   document.querySelectorAll('.plot-cell').forEach(el => {
     el.classList.remove('active');
@@ -751,48 +746,48 @@ function hitung() {
     const star = document.createElement('div');
     star.className = 'star';
     star.textContent = '★';
-    star.style.color = 'white';
+    star.setAttribute('aria-hidden', 'true');
     activeCell.appendChild(star);
+    activeCell.setAttribute('aria-label', `Posisimu: stres ${stS.label.toLowerCase()}, tidur ${stT.label.toLowerCase()}. Status: ${SCL.statusText(data.lv)}.`);
   }
 
   // LOGIKA DETEKSI KENDALA (FEEDBACK LOOP)
   let kendalaStress = [];
   if (arrStressVal[0] >= 4 || arrStressVal[2] >= 4)
-    kendalaStress.push("<strong>Kecemasan & Tekanan:</strong> Sering merasa kesal tiba-tiba dan tertekan tanpa bisa melepasnya.");
+    kendalaStress.push("<strong>Rasa Tertekan:</strong> Sering merasa kesal tiba-tiba dan sulit melepas tekanan.");
   if (arrStressVal[1] >= 4 || arrStressVal[5] >= 4)
     kendalaStress.push("<strong>Kewalahan:</strong> Merasa sulit mengontrol situasi dan beban terasa melebihi kemampuan.");
   if (arrStressVal[3] >= 4 || arrStressVal[4] >= 4)
-    kendalaStress.push("<strong>Hilang Kepercayaan Diri:</strong> Kurang yakin bisa menangani masalah dan merasa segala sesuatu tidak berjalan baik.");
+    kendalaStress.push("<strong>Keyakinan Diri Sedang Turun:</strong> Kurang yakin bisa menangani masalah, dan banyak hal terasa tidak berjalan sesuai harapan.");
   if (arrStressVal[6] >= 4 || arrStressVal[7] >= 4)
-    kendalaStress.push("<strong>Kehilangan Kendali Situasi:</strong> Sulit mengendalikan hal yang menjengkelkan dan merasa tidak pegang kendali atas hidupmu.");
+    kendalaStress.push("<strong>Merasa Kurang Pegang Kendali:</strong> Hal-hal yang menjengkelkan terasa sulit dikendalikan akhir-akhir ini.");
   if (arrStressVal[8] >= 4)
-    kendalaStress.push("<strong>Reaktivitas Tinggi:</strong> Mudah marah karena hal-hal di luar kendali.");
+    kendalaStress.push("<strong>Mudah Tersulut:</strong> Mudah marah karena hal-hal di luar kendali.");
   if (arrStressVal[9] >= 4)
-    kendalaStress.push("<strong>Beban Menumpuk:</strong> Kesulitan terasa bertumpuk dan tidak ada jalan keluarnya.");
+    kendalaStress.push("<strong>Beban Menumpuk:</strong> Kesulitan terasa bertumpuk dan jalan keluarnya belum terlihat.");
 
   let kendalaTidur = [];
-  if(arrTidurVal[0] === 5 || arrTidurVal[4] >= 4) kendalaTidur.push("<strong>Kesulitan Memulai Tidur (Sleep Onset):</strong> Jam tidur kurang optimal dan butuh waktu lama untuk terlelap saat berbaring.");
-  if(arrTidurVal[1] >= 4) kendalaTidur.push("<strong>Gangguan Tengah Malam (Sleep Maintenance):</strong> Sering terbangun di tengah malam dan sulit menyambung tidur kembali.");
-  if(arrTidurVal[2] >= 4 || arrTidurVal[6] >= 4) kendalaTidur.push("<strong>Kualitas Pemulihan Rendah:</strong> Bangun pagi merasa lelah, tidak segar, atau suasana hati murung.");
-  if(arrTidurVal[3] >= 4) kendalaTidur.push("<strong>Kantuk Siang Hari (Daytime Dysfunction):</strong> Sering mengantuk berat dan kehilangan fokus saat beraktivitas.");
-  if(arrTidurVal[5] >= 4) kendalaTidur.push("<strong>Jadwal Tidur Tidak Konsisten:</strong> Ritme sirkadian terganggu karena jam tidur berubah-ubah (termasuk weekend).");
+  if(arrTidurVal[0] === 5 || arrTidurVal[4] >= 4) kendalaTidur.push("<strong>Sulit Mulai Tidur (Sleep Onset):</strong> Jam tidur kurang optimal dan butuh waktu lama untuk terlelap saat berbaring.");
+  if(arrTidurVal[1] >= 4) kendalaTidur.push("<strong>Sering Terbangun di Malam Hari (Sleep Maintenance):</strong> Sering terbangun di tengah malam dan sulit menyambung tidur kembali.");
+  if(arrTidurVal[2] >= 4 || arrTidurVal[6] >= 4) kendalaTidur.push("<strong>Bangun Belum Terasa Segar:</strong> Bangun pagi merasa lelah, tidak segar, atau suasana hati murung.");
+  if(arrTidurVal[3] >= 4) kendalaTidur.push("<strong>Kantuk di Siang Hari (Daytime Dysfunction):</strong> Sering mengantuk dan sulit fokus saat beraktivitas.");
+  if(arrTidurVal[5] >= 4) kendalaTidur.push("<strong>Jam Tidur Berubah-ubah:</strong> Ritme tubuh sulit menyesuaikan karena jam tidur berubah-ubah (termasuk weekend).");
 
   const sList = document.getElementById('stressKendalaList');
-  sList.innerHTML = kendalaStress.length > 0 ? kendalaStress.map(k => `<li>${k}</li>`).join('') : "<li>Luar biasa! Tidak ada kendala stress dominan yang terdeteksi.</li>";
+  sList.innerHTML = kendalaStress.length > 0 ? kendalaStress.map(k => `<li>${k}</li>`).join('') : "<li>Tidak ada area stres yang menonjol saat ini. Pertahankan.</li>";
 
   const tList = document.getElementById('tidurKendalaList');
-  tList.innerHTML = kendalaTidur.length > 0 ? kendalaTidur.map(k => `<li>${k}</li>`).join('') : "<li>Luar biasa! Tidak ada gangguan tidur dominan yang terdeteksi.</li>";
+  tList.innerHTML = kendalaTidur.length > 0 ? kendalaTidur.map(k => `<li>${k}</li>`).join('') : "<li>Tidak ada area tidur yang menonjol saat ini. Pertahankan.</li>";
 
   // HASIL BOX TAMPILAN
+  const lvH = SCL.STATUS[data.lv];
   const hBox = document.getElementById('hasilBox');
-  hBox.style.borderColor = data.warna;
-  hBox.style.background = categoryConfig.stress.backgrounds.includes(data.warna.replace('var(--', '').replace(')', '')) 
-    ? categoryConfig.stress.backgrounds[categoryConfig.stress.colors.indexOf(data.warna)]
-    : categoryConfig.tidur.backgrounds[categoryConfig.tidur.colors.indexOf(data.warna)];
-  document.getElementById('hasilLabel').textContent  = VERSI_STRES ? 'Stres ' + categoryConfig.stress.labels[sc] : categoryConfig.stress.labels[sc] + ' · ' + categoryConfig.tidur.labels[tc];
-  document.getElementById('hasilLabel').style.color  = data.warna;
+  hBox.style.borderColor = lvH.fill;
+  hBox.style.background = lvH.bg;
+  document.getElementById('hasilLabel').innerHTML = SCL.statusChip(data.lv, '', { ajak: true }) +
+    `<div style="margin-top:8px;color:${lvH.fg}">${VERSI_STRES ? 'Stres ' + stS.label.toLowerCase() : 'Stres ' + stS.label.toLowerCase() + ' · Tidur ' + stT.label.toLowerCase()}</div>`;
   document.getElementById('hasilTitle').textContent  = data.title;
-  document.getElementById('hasilTitle').style.color  = data.warna;
+  document.getElementById('hasilTitle').style.color  = lvH.fg;
   document.getElementById('hasilNarasi').textContent = data.narasi;
 
   // ─── SIMPAN KE SYNTHESIS DATA HUB (shared.js) ───
@@ -829,8 +824,8 @@ function hitung() {
     const area = kendalaStress.concat(kendalaTidur).map(k => ((k.match(/<strong>(.*?)<\/strong>/) || [])[1] || '').replace(/:$/, '').replace(/\s*\(.*?\)/, '').trim()).filter(Boolean);
     SCL.showClientThanks('resultCard', items, SCL.briefHtml(data.title, data.narasi, null,
       (VERSI_STRES
-        ? SCL.briefBlock('Tingkat stres', '', { t: categoryConfig.stress.labels[sc], tone: ['baik', 'sedang', 'perhatian'][sc] })
-        : SCL.briefBlock('Kondisimu saat ini', `Stres: ${categoryConfig.stress.labels[sc]} · Kualitas tidur: ${categoryConfig.tidur.labels[tc]}`)) +
+        ? SCL.briefBlock('Tingkat stres', '', { t: stS.label, tone: stS.lv })
+        : SCL.briefBlock('Gambaran saat ini', SCL.STATUS[data.lv].ajak + '.', [{ pre: 'Stres:', t: stS.label, tone: stS.lv }, { pre: 'Kualitas tidur:', t: stT.label, tone: stT.lv }])) +
       SCL.briefTags('Area yang paling terasa', area)));
   }
 
@@ -874,8 +869,22 @@ function initDates() {
   document.getElementById('tglLahir').max = localDate;
 }
 
+// Peta 3×3: warna + ikon level tiap sel sama dengan level narasi (warna tidak berdiri sendiri)
+function initPeta() {
+  document.querySelectorAll('.plot-cell').forEach(el => {
+    const r = +el.dataset.row, c = +el.dataset.col, lv = interpretasi[r][c].lv;
+    const sS = SCL.statusOf('stres', categoryConfig.stress.labels[c]).label.toLowerCase();
+    const sT = SCL.statusOf('tidur', categoryConfig.tidur.labels[r]).label.toLowerCase();
+    el.classList.add('cell-' + lv);
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', `Stres ${sS}, tidur ${sT}. Status: ${SCL.statusText(lv)}.`);
+    el.insertAdjacentHTML('afterbegin', SCL.statusIcon(lv, 14));
+  });
+}
+
 // Jalankan semua fungsi setup saat halaman dimuat
 try {
+  initPeta();
   if (VERSI_STRES) {
     document.body.classList.add('versi-stres');
     document.title = 'Assessment Stres — Synthesis Coaching Lab';
