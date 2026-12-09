@@ -1,0 +1,34 @@
+/* Synthesis Coaching Lab: token brand identity (disahkan owner 2026-12-09)
+   Sumber tunggal warna. Jangan menulis kode hex baru di halaman; pakai token ini.
+   Ubah palet hanya dengan persetujuan owner. */
+:root {
+  /* 4 warna utama */
+  --dark: #0e181d;
+  --cream: #faf3ea;
+  --teal: #2F9794;      /* warna logo */
+  --white: #FFFFFF;
+
+  /* sekunder */
+  --teal-btn: #247a77;       /* latar tombol dan badge dengan teks putih */
+  --teal-dark: #1e6b69;      /* tautan, hover, teks teal kecil */
+  --teal-light: #3db8b4;     /* fokus atau aksen di atas latar gelap saja */
+  --teal-tint: #f1faf9;      /* latar header tabel dan panel lembut */
+  --cream-2: #e7e2da;        /* pembatas */
+  --border-input: #8f877c;   /* tepi input */
+  --muted: #6b7d7c;          /* teks besar, dekorasi, teks di atas latar gelap */
+  --muted-text: #566968;     /* teks kecil di atas latar terang */
+
+  /* status (fill, latar, teks) */
+  --status-stabil: #2F9794;   --status-stabil-bg: #f1faf9;   --status-stabil-text: #1e6b69;
+  --status-dijaga: #e0a526;   --status-dijaga-bg: #fdf6e3;   --status-dijaga-text: #8a5a00;
+  --status-perhatian: #c4622d; --status-perhatian-bg: #fbeee6; --status-perhatian-text: #9a4515;
+  --status-prioritas: #9e3a32; --status-prioritas-bg: #fbecea; --status-prioritas-text: #8e2f27;
+
+  /* chronotype (bukan status; tampilkan sebagai kartu dengan ilustrasi hewan) */
+  --lion: #c9962b;  --lion-text: #a97a1a;  --lion-badge-bg: #fbf1dc;  --lion-badge-text: #7a5410;
+  --bear: #7a5a43;                         --bear-badge-bg: #f3ece5;  --bear-badge-text: #5c4330;
+  --wolf: #3a3a6e;                         --wolf-badge-bg: #ddddf5;  --wolf-badge-text: #2a2a5a;
+
+  /* font */
+  --font: 'Montserrat', sans-serif;
+}
