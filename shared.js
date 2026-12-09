@@ -93,7 +93,7 @@
       ${moreHtml || ""}
     </div>`;
   }
-  const TONE = { baik: ["#1e8449", "#eafaf1"], sedang: ["#9a6b00", "#fef5e0"], perhatian: ["#b03a2e", "#fdedec"] };
+  const TONE = { baik: ["#1e8449", "#f1faf9"], sedang: ["#9a6b00", "#fef5e0"], perhatian: ["#b03a2e", "#fbecea"] };
   function briefLabel(label) {
     return `<div style="font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#2F9794;margin-bottom:6px">${escH(label)}</div>`;
   }
@@ -143,7 +143,7 @@
     const rows = (items || []).filter(x => x && x.v !== "" && x.v != null)
       .map(x => `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 0;border-bottom:1px dashed #e7e2da;font-size:11.5px;line-height:1.45"><span style="color:#6b7d7c">${escH(x.q)}</span><span style="font-weight:600">${escH(x.v)}</span></div>`).join("");
     return `<div class="scl-thanks" style="background:#fff;border:1px solid #e7e2da;border-radius:14px;overflow:hidden;font-family:Montserrat,sans-serif;color:#0e181d">
-      <div style="background:#eafaf1;border-bottom:1px solid #e7e2da;padding:20px 24px">
+      <div style="background:#f1faf9;border-bottom:1px solid #e7e2da;padding:20px 24px">
         <div style="font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#1e6b69;margin-bottom:6px">Synthesis Coaching Lab</div>
         <div style="font-size:18px;font-weight:800;margin-bottom:6px">Terima kasih, jawabanmu sudah diterima ✓</div>
         <div style="font-size:12px;line-height:1.7;color:#33433f">${escH(closingText())} Kamu bisa menyimpan salinan jawaban lewat tombol PDF.</div>
@@ -204,7 +204,7 @@
         "box-shadow:0 6px 24px rgba(14,24,29,.18);transition:opacity .3s;";
       document.body.appendChild(el);
     }
-    const colors = { ok: ["#eafaf1", "#1e6b69"], warn: ["#fef9e7", "#8a5a00"], err: ["#fdedec", "#c0392b"], info: ["#0e181d", "#faf3ea"] };
+    const colors = { ok: ["#f1faf9", "#1e6b69"], warn: ["#fdf6e3", "#8a5a00"], err: ["#fbecea", "#9e3a32"], info: ["#0e181d", "#faf3ea"] };
     const c = colors[kind] || colors.info;
     el.style.background = c[0]; el.style.color = c[1]; el.style.opacity = "1";
     el.textContent = msg;
