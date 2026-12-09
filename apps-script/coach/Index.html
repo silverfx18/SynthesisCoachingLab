@@ -49,6 +49,10 @@ body.side-hidden .side{display:none;}
 .flags li{padding:8px 12px;border-radius:7px;margin-bottom:6px;font-size:12px;line-height:1.5;background:var(--yellow-bg);border-left:4px solid var(--yellow);}
 .flags li.red{background:var(--red-bg);border-left-color:var(--red);font-weight:600;}
 .flags li.none{background:var(--green-bg);border-left-color:var(--green);}
+/* level status (brand/tokens.css): default = Perlu dijaga, .perhatian = Perlu perhatian, .red = Prioritas, .none = Stabil */
+.flags li.perhatian{background:#fbeee6;border-left-color:#c4622d;}
+.flags li .lv-ico,.tg .lv-ico,.lv-inline .lv-ico{vertical-align:-2px;margin-right:5px;}
+.lv{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;line-height:1.3;padding:2px 9px;border-radius:20px;border:1px solid;vertical-align:1px;}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;}
 .stat{border:1px solid var(--cream2);border-radius:8px;padding:10px 12px;background:#fffbf5;}
 .stat-l{font-size:8.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;}
@@ -134,13 +138,13 @@ textarea.inp{min-height:58px;resize:vertical;line-height:1.5;}
 .ai-opt{display:block;margin-top:4px;font-size:11px;}
 .tg td:first-child{width:28%;}
 .tg-ok{color:#1e6b69;font-weight:700;}
-.tg-mid{color:#b9770e;font-weight:700;}
-.tg-bad{color:#8e2f27;font-weight:700;}
+.tg-mid{color:#8a5a00;font-weight:700;}
+.tg-bad{color:#9a4515;font-weight:700;}
 .calc{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:6px;}
 .calc-box{border:1px solid var(--cream2);border-radius:8px;padding:12px;}
 .calc-out{margin-top:10px;font-size:13px;background:var(--cream);border-radius:6px;padding:8px 10px;}
 .ba td.up{color:#1e6b69;font-weight:700;}
-.ba td.down{color:#8e2f27;font-weight:700;}
+.ba td.down{color:#9a4515;font-weight:700;}
 /* ANTROPOMETRI */
 .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}
 .mgrid .stat-l{margin-bottom:5px;}
@@ -157,7 +161,7 @@ textarea.inp{min-height:58px;resize:vertical;line-height:1.5;}
 .htbl tr.calc td{background:#fbfaf7;}
 .htbl tr.calc td:first-child{background:#fbfaf7;}
 .htbl td.up{color:#1e6b69;font-weight:700;}
-.htbl td.down{color:#8e2f27;font-weight:700;}
+.htbl td.down{color:#9a4515;font-weight:700;}
 .xbtn{border:none;background:none;color:var(--muted);cursor:pointer;font-size:10px;text-decoration:underline;}
 /* REPORT KLIEN */
 .rk-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;}
@@ -181,7 +185,7 @@ textarea.inp{min-height:58px;resize:vertical;line-height:1.5;}
 .rkdoc p{margin:0 0 6px;}
 .rkwrap{width:100%;border-collapse:collapse;}
 .rkwrap>thead td,.rkwrap>tfoot td{padding:0;border:none;}
-.rkwrap .hdr{font-size:9.5px;font-weight:700;letter-spacing:1.5px;color:#8e2f27;text-transform:uppercase;padding-bottom:8px;}
+.rkwrap .hdr{font-size:9.5px;font-weight:700;letter-spacing:1.5px;color:#1e6b69;text-transform:uppercase;padding-bottom:8px;}
 .rkwrap .ftr{font-size:9.5px;font-weight:700;letter-spacing:1.5px;color:var(--muted);text-align:center;text-transform:uppercase;padding-top:14px;}
 .rkwrap>tbody>tr>td{padding:0;border:none;}
 @media print{
@@ -512,7 +516,7 @@ function allFlags() {
   const p = CD.forms.PSQI && CD.forms.PSQI.data;
   if (p && num(p.skorTotal) > 10) f.push({ t: `PSQI ${p.skorTotal}/21 (gangguan tidur serius): pertimbangkan rujukan`, src: 'PSQI' });
   const st = CD.forms.StressTidur && CD.forms.StressTidur.data;
-  if (st && stresKategori(st) === 'Tinggi') f.push({ t: `Stres tinggi (skor ${st.skorStress}/40)`, src: 'Stres' });
+  if (st && stresKategori(st) === 'Tinggi') f.push({ t: `Stres PSS-10 ${st.skorStress}/40 · layak jadi fokus sesi`, src: 'Stres', lv: 'perhatian' });
   const re = CD.forms.Reassessment && CD.forms.Reassessment.data;
   if (re) String(re.flags || '').split(' | ').filter(Boolean).forEach(x => f.push({ t: x, src: 'Re-assessment ' + (re.fase || '') }));
   const lm = (CD.measurements || []).slice(-1)[0];
@@ -523,8 +527,11 @@ function allFlags() {
 }
 function flagsHtml() {
   const f = allFlags();
-  if (!f.length) return '<ul class="flags"><li class="none">Tidak ada flag. Tetap cek ulang saat sesi.</li></ul>';
-  return `<ul class="flags">${f.map(x => `<li class="${/RED FLAG|PAR-Q|SCOFF|PHQ|serius/i.test(x.t) ? 'red' : ''}">${esc(x.t)} <small style="color:var(--muted)">· ${esc(x.src)}</small></li>`).join('')}</ul>`;
+  if (!f.length) return `<ul class="flags"><li class="none">${lvIcon('stabil')}Tidak ada catatan khusus. Tetap cek ulang saat sesi.</li></ul>`;
+  // Level: field lv bila ada; flag tersimpan (teks lama) tetap dikenali lewat pola kata → Prioritas, selain itu Perlu dijaga
+  const lvOf = x => x.lv || (/RED FLAG|PAR-Q|SCOFF|PHQ|serius/i.test(x.t) ? 'prioritas' : 'dijaga');
+  const cls = { prioritas: 'red', perhatian: 'perhatian', dijaga: '', stabil: 'none' };
+  return `<ul class="flags">${f.map(x => `<li class="${cls[lvOf(x)]}" title="Status: ${SCL_STATUS[lvOf(x)].nama}">${lvIcon(lvOf(x))}${esc(x.t)} <small style="color:var(--muted)">· ${esc(x.src)}</small></li>`).join('')}</ul>`;
 }
 
 /* ── Ringkasan ───────────────────────────────────────────────────────── */
@@ -543,6 +550,39 @@ function rawHtml(raw, openFirst, skip) {
     <div class="ans">${g[s].map(x => `<div class="ans-row"><span>${esc(x.q)}</span><span>${esc(x.v)}</span></div>`).join('')}</div></details>`).join('');
 }
 
+// ── Status netral 4 level + peta tampilan ───────────────────────────────────
+// SALINAN dari shared.js (SCL.STATUS, STATUS_ICON, STATUS_MAP); Console di Apps Script tidak memuat shared.js.
+// Nilai data tersimpan TIDAK diubah; hanya tampilannya diterjemahkan. Kalau peta di shared.js diubah, ubah juga di sini.
+const SCL_STATUS = {
+  stabil: { nama: 'Stabil', ajak: 'Stabil, pertahankan', fill: '#2F9794', bg: '#f1faf9', fg: '#1e6b69' },
+  dijaga: { nama: 'Perlu dijaga', ajak: 'Ada yang bisa dirapikan', fill: '#e0a526', bg: '#fdf6e3', fg: '#8a5a00' },
+  perhatian: { nama: 'Perlu perhatian', ajak: 'Layak jadi fokus sesi', fill: '#c4622d', bg: '#fbeee6', fg: '#9a4515' },
+  prioritas: { nama: 'Prioritas', ajak: 'Prioritas dibahas bersama coach', fill: '#9e3a32', bg: '#fbecea', fg: '#8e2f27' }
+};
+const SCL_ICON = {
+  stabil: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></g>',
+  dijaga: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2.5a9.5 9.5 0 0 1 0 19z" fill="currentColor"/>',
+  perhatian: '<g fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5"/></g><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
+  prioritas: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V3.5"/><path d="M5 4h12.5l-2.5 4 2.5 4H5" fill="currentColor" fill-opacity=".25"/></g>'
+};
+const SCL_MAP = {
+  stres: { 'Rendah': ['stabil', 'Terkendali'], 'Sedang': ['dijaga', 'Mulai terasa'], 'Tinggi': ['perhatian', 'Sedang tinggi'] },
+  tidur: { 'Restoratif': ['stabil', 'Stabil'], 'Bisa Lebih Optimal': ['dijaga', 'Perlu dijaga'], 'Perlu Perhatian': ['perhatian', 'Perlu perhatian'] },
+  kendala: { 'Aman': [null, 'Tidak ada yang menonjol'] },
+  psqi: { 'Kualitas Tidur Baik': ['stabil', 'Stabil (good sleeper)'], 'Kualitas Tidur Buruk': ['perhatian', 'Perlu perhatian (poor sleeper)'], 'Gangguan Tidur Serius': ['prioritas', 'Gangguan Tidur Serius'] },
+  sjl: { 'Rendah': ['stabil', 'Selaras'], 'Sedang': ['dijaga', 'Sedikit bergeser'], 'Tinggi': ['perhatian', 'Bergeser cukup jauh'], 'Sangat tinggi': ['prioritas', 'Bergeser jauh'] }
+};
+function statusOf(kind, stored) { const m = (SCL_MAP[kind] || {})[String(stored == null ? '' : stored).trim()]; return m ? { lv: m[0], label: m[1] } : { lv: null, label: stored == null ? '' : String(stored) }; }
+function lvText(lv) { const c = SCL_STATUS[lv]; return !c ? '' : c.ajak.toLowerCase().indexOf(c.nama.toLowerCase()) === 0 ? c.ajak : c.nama + ', ' + c.ajak.toLowerCase(); }
+function lvIcon(lv) { return SCL_ICON[lv] ? `<svg class="lv-ico" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">${SCL_ICON[lv]}</svg>` : ''; }
+// Chip level saja (ikon + nama level)
+function lvBadge(lv) { const c = SCL_STATUS[lv]; return c ? `<span class="lv" style="color:${c.fg};background:${c.bg};border-color:${c.fill}" title="Status: ${lvText(lv)}">${lvIcon(lv)}${c.nama}</span>` : ''; }
+// Chip: ikon + label tampilan (sudah di-escape). Tanpa level: teks biasa.
+function lvChip(kind, stored) {
+  const s = statusOf(kind, stored), c = SCL_STATUS[s.lv];
+  return c ? `<span class="lv" style="color:${c.fg};background:${c.bg};border-color:${c.fill}" title="Status: ${lvText(s.lv)}${s.label !== stored ? ' · tersimpan: ' + esc(stored) : ''}">${lvIcon(s.lv)}${esc(s.label)}</span>` : esc(s.label);
+}
+
 // ── Hasil lengkap tools ─────────────────────────────────────────────────────
 // Teks di bawah SALINAN dari halaman tool (chronoData & SJL di mctq.html, interpretasi di psqi.html,
 // interpretasi & batas kategori di stress-tidur.html). Kalau teks di tool diubah, ubah juga di sini.
@@ -556,10 +596,10 @@ const CHRONO = {
   'EXTREMELY LATE': { hewan: 'Wolf', sub: 'Extreme Eveningness', about: 'Kamu berada di ujung paling malam spektrum chronotype. Ritme biologismu jauh lebih lambat dari jadwal sosial umum, sehingga strategi penyesuaian jadwal dan paparan cahaya perlu dibuat bertahap.', tidur: '02:30–04:00', fokus: '15:00–20:00', olahraga: '18:00–21:00' }
 };
 const SJL_TXT = [
-  [1, 'Rendah', 'Seperti tetap di kota yang sama setiap hari, tidak ada jet lag.', 'Jam biologis dan jadwal sosialmu selaras. Kondisi ideal, tubuhmu tidak perlu "menyesuaikan diri" setiap awal minggu.'],
-  [2, 'Sedang', 'Ibarat pindah timezone WIB → WITA setiap Senin, balik lagi setiap Jumat.', 'Ada misalignment antara jam biologis dan jadwal sosial. Ini bisa mempengaruhi metabolisme, mood, dan energi awal minggu.'],
+  [1, 'Rendah', 'Seperti tetap di kota yang sama setiap hari, tidak ada jet lag.', 'Jam biologis dan jadwal sosialmu selaras. Stabil, pertahankan.'],
+  [2, 'Sedang', 'Ibarat pindah timezone WIB → WITA setiap Senin, balik lagi setiap Jumat.', 'Ada sedikit selisih antara jam biologis dan jadwal sosialmu. Biasanya terasa pada energi dan mood di awal minggu. Ini bisa dirapikan bertahap.'],
   [3, 'Tinggi', 'Ibarat pindah timezone WIB → WIT (Jakarta → Jayapura) setiap Senin pagi.', 'Social jet lag signifikan. Riset menunjukkan SJL >2 jam berkorelasi dengan peningkatan risiko metabolik, mood tidak stabil, dan penurunan performa kognitif.'],
-  [Infinity, 'Sangat tinggi', 'Ibarat terbang Jakarta → Tokyo setiap Senin pagi, balik setiap Jumat.', 'Social jet lag ekstrem. Level misalignment yang sangat serius. Perlu strategi penyesuaian bertahap.']
+  [Infinity, 'Sangat tinggi', 'Ibarat terbang Jakarta → Tokyo setiap Senin pagi, balik setiap Jumat.', 'Selisih ritme hari kerja dan hari bebasmu besar (3 jam atau lebih). Ini prioritas untuk dibahas bersama coach, dengan penyesuaian jadwal yang bertahap.']
 ];
 // Teks durasi dari mctq (durFmt): "2 jam", "1j 30m", "0 jam (natural)" → jam desimal
 function parseDur(t) {
@@ -577,15 +617,16 @@ const ST_STRES = ['Rendah', 'Sedang', 'Tinggi'], ST_TIDUR = ['Perlu Perhatian', 
 // Salinan matriks interpretasi stress-tidur.html: [tidur 0=Perlu Perhatian, 1=Bisa Lebih Optimal, 2=Restoratif][stres 0..2]
 const ST_MATRIX = [
   [['Fokus Perbaiki Tidur', 'Stresmu masih terkendali, tapi tidurmu belum pulih dengan baik. Ini bisa karena kebiasaan tidur yang kurang konsisten, lingkungan kamar, atau ritme tubuhmu yang belum ketemu. Perlu dieksplorasi lebih dalam bersama tenaga profesional.'],
-   ['Dua Masalah, Satu Loop', 'Stres mulai menanjak dan kualitas tidurmu juga terganggu. Keduanya punya cara memperparah satu sama lain — stres bikin susah tidur, kurang tidur bikin stres makin berat. Pilih satu yang paling terasa mengganggu, dan mulai dari situ.'],
-   ['Perlu Perhatian Sekarang', 'Stres tinggi dan tidur yang buruk adalah kombinasi yang berat. Tubuhmu tidak punya ruang untuk pulih. Kondisi ini sulit diputus sendiri karena keduanya terus saling memperkuat. Sangat disarankan untuk segera berkonsultasi dengan tenaga profesional.']],
+   ['Stres dan Tidur Saling Terkait', 'Stres yang mulai naik dan tidur yang belum memulihkan sering saling memengaruhi: stres membuat sulit tidur, dan kurang tidur membuat stres terasa lebih berat. Kabar baiknya, cukup mulai dari satu sisi. Pilih yang paling terasa, lalu kita rapikan bersama.'],
+   ['Prioritas: Beri Ruang untuk Pulih', 'Stresmu sedang tinggi dan tidurmu belum memulihkan. Keduanya saling memengaruhi, jadi wajar kalau terasa sulit diurai sendirian. Ini prioritas yang akan kita bahas bersama di sesi. Kami juga sangat menyarankan kamu segera berkonsultasi dengan dokter atau psikolog, supaya dukunganmu lengkap.']],
   [['Ada Ruang untuk Lebih Baik', 'Kondisi cukup baik. Stresmu rendah dan tidur masih oke. Tapi ada ruang untuk ditingkatkan — terutama di konsistensi jam tidur. Kualitas tidur yang benar-benar restoratif itu beda rasanya.'],
-   ['Mulai Perhatikan Sebelum Terlambat', 'Stres dan tidur keduanya ada di zona tengah. Belum darurat, tapi kalau salah satunya memburuk, yang lain biasanya ikut. Cari tahu mana yang lebih mengganggu dan tangani duluan.'],
-   ['Stres Tinggi, Tidur Masih Bertahan', 'Stresmu tinggi, tapi tidurmu masih cukup — untuk sekarang. Ini sinyal yang perlu direspons, bukan ditunggu. Tanpa intervensi, tidurmu kemungkinan besar akan ikut terdampak dalam waktu dekat.']],
-  [['Kondisi Bagus, Pertahankan', 'Stres terkendali dan tidurmu restoratif. Ini kondisi yang bagus — dan bukan kebetulan. Ada sesuatu yang kamu lakukan dengan benar. Identifikasi kebiasaan itu dan jaga konsistensinya.'],
-   ['Tidur Oke, Tapi Stres Mulai Naik', 'Tidurmu masih bagus dan itu modal besar. Tapi stres mulai meningkat dan kalau dibiarkan, tidurmu yang jadi korban pertama. Cari sumber stres utamamu sekarang sebelum mulai mengganggu hidupmu.'],
-   ['Stres Tinggi — Jangan Tunggu Tidurmu Ikut Rusak', 'Tidurmu masih terjaga meski stresmu tinggi. Itu baik. Tapi ini bukan kondisi yang bisa terus dipertahankan tanpa aksi. Stres yang tidak ditangani cepat atau lambat akan menggerus kualitas tidurmu. Prioritaskan manajemen stres sekarang.']]
+   ['Stres dan Tidur di Zona Tengah', 'Stres dan tidurmu sama-sama di zona tengah. Biasanya keduanya bergerak bersama, jadi merapikan satu sisi sering ikut membantu sisi lain. Pilih yang paling terasa dan mulai dari situ.'],
+   ['Stres Tinggi, Tidur Masih Terjaga', 'Stresmu sedang tinggi, sementara tidurmu masih cukup terjaga. Itu modal yang baik. Supaya tetap begitu, stres layak jadi fokus sesi berikutnya.']],
+  [['Stabil, Pertahankan', 'Stres terkendali dan tidurmu restoratif. Ini kondisi yang bagus — dan bukan kebetulan. Ada sesuatu yang kamu lakukan dengan benar. Identifikasi kebiasaan itu dan jaga konsistensinya.'],
+   ['Tidur Stabil, Stres Mulai Naik', 'Tidurmu masih baik, dan itu modal besar. Stres mulai naik, jadi ini waktu yang pas untuk mengenali sumbernya selagi tidurmu masih terjaga.'],
+   ['Tidur Terjaga, Stres Jadi Fokus', 'Tidurmu tetap memulihkan meski stresmu sedang tinggi, dan itu patut dihargai. Agar tetap begitu, mengelola stres layak jadi fokus sesi kita sekarang.']]
 ];
+const ST_LV = [['dijaga', 'perhatian', 'prioritas'], ['stabil', 'dijaga', 'perhatian'], ['stabil', 'dijaga', 'perhatian']]; // level tiap sel ST_MATRIX
 const stresIdx = s => s <= 13 ? 0 : s <= 26 ? 1 : 2;
 const tidurIdx = t => t <= 12 ? 2 : t <= 21 ? 1 : 0;
 function stresKategori(st) { return st && st.skorStress !== '' && st.skorStress != null ? ST_STRES[stresIdx(num(st.skorStress))] : (st && st.kategoriStress) || ''; }
@@ -603,20 +644,21 @@ function toolsFullHtml() {
       ${c.about ? `<p>${esc(c.about)}</p>` : ''}
       <table class="tbl">${row('Jam ideal tidur', esc(c.tidur))}${row('Jam ideal fokus', esc(c.fokus))}${row('Jam ideal olahraga', esc(c.olahraga))}
         ${row('Mid-sleep hari bebas (MSFsc)', esc(m.msfsc))}${row('Durasi tidur hari kerja / bebas', `${esc(m.sdKerja)} / ${esc(m.sdBebas)}`)}${row('Sleep debt', esc(m.sleepDebt))}
-        ${row('Social jet lag', `${esc(m.sjl)}${sj ? ` · <b>${sj[1]}</b><br><small>${esc(sj[2])} ${esc(sj[3])}</small>` : ''}`)}</table></div>`);
+        ${row('Social jet lag', `${esc(m.sjl)}${sj ? ` · ${lvChip('sjl', sj[1])}<br><small>${esc(sj[2])} ${esc(sj[3])}</small>` : ''}`)}</table></div>`);
   }
   if (p) {
     const total = num(p.skorTotal), t = psqiTxt(total);
     out.push(`<div class="full-tool"><h4>PSQI · Kualitas Tidur ${when('PSQI')}</h4>
-      <div class="full-head">${esc(t[0])} · ${esc(p.skorTotal)}/21</div>
+      <div class="full-head">${esc(t[0])} · ${esc(p.skorTotal)}/21 ${lvBadge(total <= 5 ? 'stabil' : total <= 10 ? 'perhatian' : 'prioritas')}</div>
       <p>${esc(t[1])} <b>Rekomendasi:</b> ${esc(t[2])}</p>
-      <table class="tbl">${PSQI_COMP.map(([k, l]) => row(l, num(p[k]) >= 2 ? `<b style="color:var(--red,#b03a2e)">${esc(p[k])} / 3</b>` : `${esc(p[k])} / 3`)).join('')}
+      <table class="tbl">${PSQI_COMP.map(([k, l]) => row(l, num(p[k]) >= 2 ? `<b class="lv-inline" style="color:#9a4515" title="Status: Perlu perhatian">${lvIcon('perhatian')}${esc(p[k])} / 3</b>` : `${esc(p[k])} / 3`)).join('')}
         ${row('Jam tidur → bangun', p.jamTidur ? `${esc(p.jamTidur)} → ${esc(p.jamBangun)}` : '')}${row('Latensi', p.latensiMenit !== '' && p.latensiMenit != null ? `${esc(p.latensiMenit)} menit` : '')}
         ${row('Durasi tidur', p.durasiJam !== '' && p.durasiJam != null ? `${esc(p.durasiJam)} jam` : '')}${row('Efisiensi tidur', p.efisiensiPersen !== '' && p.efisiensiPersen != null ? `${esc(p.efisiensiPersen)}%` : '')}</table></div>`);
   }
   // Peta 3×3 (baris = kualitas tidur, kolom = stres) dengan posisi ti/si
-  const petaHtml = (ti, si, rowLabels, note) => `<div class="peta"><div></div>${ST_STRES.map(x => `<div class="peta-h">${x}</div>`).join('')}
-    ${[2, 1, 0].map(r => `<div class="peta-h">${rowLabels[r]}</div>${[0, 1, 2].map(c => `<div class="peta-c${r === ti && c === si ? ' on' : ''}">${r === ti && c === si ? '★' : ''}</div>`).join('')}`).join('')}</div>
+  const petaHtml = (ti, si, rowLabels, note) => `<div class="peta"><div></div>${['Terkendali', 'Mulai terasa', 'Tinggi'].map(x => `<div class="peta-h">${x}</div>`).join('')}
+    ${[2, 1, 0].map(r => `<div class="peta-h">${rowLabels[r]}</div>${[0, 1, 2].map(c => { const lv = ST_LV[r][c], s = SCL_STATUS[lv], on = r === ti && c === si;
+      return `<div class="peta-c${on ? ' on' : ''}" role="img" aria-label="${on ? 'Posisi klien. ' : ''}Status: ${lvText(lv)}" style="${on ? `background:${s.fill};color:${lv === 'stabil' || lv === 'dijaga' ? '#0e181d' : '#fff'};box-shadow:inset 0 0 0 2px #0e181d` : `background:${s.bg};color:${s.fg}`}">${lvIcon(lv)}${on ? '★' : ''}</div>`; }).join('')}`).join('')}</div>
     <div class="stat-s">${note}</div>`;
   if (st) {
     const si = stresIdx(num(st.skorStress)), kat = ST_STRES[si];
@@ -624,20 +666,20 @@ function toolsFullHtml() {
     const ti = gabung ? tidurIdx(num(st.skorTidur)) : null;
     const beda = st.kategoriStress && st.kategoriStress !== kat ? ` <small>(tersimpan: ${esc(st.kategoriStress)}, batas lama)</small>` : '';
     const kend = s => String(s || '').split(' | ').filter(x => x && x !== 'Aman');
-    const list = (l, arr) => `<div style="margin-top:8px"><b style="font-size:11px">${l}</b>${arr.length ? `<ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ' <span class="none-text">tidak ada yang dominan</span>'}</div>`;
+    const list = (l, arr) => `<div style="margin-top:8px"><b style="font-size:11px">${l}</b>${arr.length ? `<ul>${arr.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ` <span class="none-text">${statusOf('kendala', 'Aman').label.toLowerCase()}</span>`}</div>`;
     const ksl = String(st.kesimpulan || ''), cut = ksl.indexOf(' - ');
     out.push(`<div class="full-tool"><h4>${gabung ? 'Stres & Tidur <small>(versi gabungan)</small>' : 'Stres (PSS-10)'} ${when('StressTidur')}</h4>
       <div class="full-head">${cut > 0 ? esc(ksl.slice(0, cut)) : esc(ksl)}</div>
       ${cut > 0 ? `<p>${esc(ksl.slice(cut + 3))}</p>` : ''}
-      <table class="tbl">${row('Stres (PSS-10)', `${esc(st.skorStress)}/40 · <b>${kat}</b>${beda}`)}${gabung ? row('Kualitas tidur (skala Stress-Tidur)', `${esc(st.skorTidur)}/35 · <b>${ST_TIDUR[ti]}</b>`) : ''}${row('Acara', esc(st.event))}</table>
-      ${gabung ? petaHtml(ti, si, ST_TIDUR, 'Baris: kualitas tidur (skala Stress-Tidur) · Kolom: tingkat stres') : ''}
+      <table class="tbl">${row('Stres (PSS-10)', `${esc(st.skorStress)}/40 · ${lvChip('stres', kat)}${beda}`)}${gabung ? row('Kualitas tidur (skala Stress-Tidur)', `${esc(st.skorTidur)}/35 · ${lvChip('tidur', ST_TIDUR[ti])}`) : ''}${row('Acara', esc(st.event))}</table>
+      ${gabung ? petaHtml(ti, si, ST_TIDUR.map(x => statusOf('tidur', x).label), 'Baris: kualitas tidur (skala Stress-Tidur) · Kolom: tingkat stres') : ''}
       ${list('Kendala stres dominan', kend(st.kendalaStress))}${gabung ? list('Kendala tidur dominan', kend(st.kendalaTidur)) : ''}
       <div class="stat-s" style="margin-top:6px">Kategori stres: 0–13 / 14–26 / 27–40, pembagian yang lazim dipakai di penelitian (skala asli Cohen dkk. 1983 tidak menetapkan cutoff), mis. Rajpoot dkk. 2025, <a href="https://doi.org/10.7759/cureus.83358" target="_blank" rel="noopener">doi:10.7759/cureus.83358</a>.</div></div>`);
     if (p) {
       // Sumbu tidur dari PSQI: ≤5 → baris "Restoratif", 6–10 → "Bisa Lebih Optimal", >10 → "Perlu Perhatian"
       const total = num(p.skorTotal), pi = total <= 5 ? 2 : total <= 10 ? 1 : 0, q = ST_MATRIX[pi][si];
       out.push(`<div class="full-tool"><h4>Kombinasi Stres × Tidur (PSQI) <span class="stat-s" style="font-weight:400">· PSQI ${fmtDate(f.PSQI.submittedAt)}, Stres ${fmtDate(f.StressTidur.submittedAt)}</span></h4>
-        <div class="full-head">${esc(q[0])}</div><p>${esc(q[1])}</p>
+        <div class="full-head">${esc(q[0])} ${lvBadge(ST_LV[pi][si])}</div><p>${esc(q[1])}</p>
         ${petaHtml(pi, si, ['PSQI >10', 'PSQI 6–10', 'PSQI ≤5'], 'Baris: kualitas tidur dari PSQI · Kolom: tingkat stres (PSS-10)')}</div>`);
     }
   }
@@ -648,11 +690,11 @@ function scoresHtml() {
   const m = CD.forms.MCTQ && CD.forms.MCTQ.data, p = CD.forms.PSQI && CD.forms.PSQI.data, s = CD.forms.StressTidur && CD.forms.StressTidur.data;
   return `<div class="grid">
     ${m ? stat('Chronotype (MCTQ)', esc(m.chronotype), '', `Mid-sleep ${esc(m.msfsc)} · Social jet lag ${esc(m.sjl)} · Sleep debt ${esc(m.sleepDebt)}`) : stat('MCTQ', '–', '', 'Belum diisi')}
-    ${p ? stat('PSQI', esc(p.skorTotal), '/21', esc(p.kategori)) : stat('PSQI', '–', '', 'Belum diisi')}
-    ${s ? stat('Stres (PSS-10)', esc(s.skorStress), '/40', esc(stresKategori(s))) : stat('Stres', '–', '', 'Belum diisi')}
-    ${s && num(s.skorTidur) != null ? stat('Tidur (Stress-Tidur)', esc(s.skorTidur), '/35', esc(s.kategoriTidur)) : ''}
+    ${p ? stat('PSQI', esc(p.skorTotal), '/21', lvChip('psqi', p.kategori)) : stat('PSQI', '–', '', 'Belum diisi')}
+    ${s ? stat('Stres (PSS-10)', esc(s.skorStress), '/40', lvChip('stres', stresKategori(s))) : stat('Stres', '–', '', 'Belum diisi')}
+    ${s && num(s.skorTidur) != null ? stat('Tidur (Stress-Tidur)', esc(s.skorTidur), '/35', lvChip('tidur', s.kategoriTidur)) : ''}
   </div>
-  ${s && (s.kendalaStress || s.kendalaTidur) ? `<p class="stat-s" style="margin-top:10px"><b>Kendala stres:</b> ${esc(s.kendalaStress)}${s.kendalaTidur ? `<br><b>Kendala tidur:</b> ${esc(s.kendalaTidur)}` : ''}</p>` : ''}`;
+  ${s && (s.kendalaStress || s.kendalaTidur) ? `<p class="stat-s" style="margin-top:10px"><b>Kendala stres:</b> ${esc(statusOf('kendala', s.kendalaStress).label)}${s.kendalaTidur ? `<br><b>Kendala tidur:</b> ${esc(statusOf('kendala', s.kendalaTidur).label)}` : ''}</p>` : ''}`;
 }
 
 function bodyHtml() {
@@ -1331,8 +1373,9 @@ function bodyTargets() {
 }
 
 const TONE_CLS = { ok: 'tg-ok', mid: 'tg-mid', bad: 'tg-bad' };
+const TONE_LV = { ok: 'stabil', mid: 'dijaga', bad: 'perhatian' };
 function targetRowsHtml(rows, head) {
-  return `<table class="tbl tg"><tr><th>Ukuran</th><th>Sekarang</th><th>${head}</th><th>Status / selisih</th></tr>${rows.map(x => `<tr><td>${esc(x.k)}${x.note ? `<div class="stat-s">${esc(x.note)}</div>` : ''}</td><td><b>${esc(x.now)}</b></td><td>${esc(x.target)}</td><td><span class="${TONE_CLS[x.tone] || ''}">${esc(x.gap)}</span></td></tr>`).join('')}</table>`;
+  return `<table class="tbl tg"><tr><th>Ukuran</th><th>Sekarang</th><th>${head}</th><th>Status / selisih</th></tr>${rows.map(x => `<tr><td>${esc(x.k)}${x.note ? `<div class="stat-s">${esc(x.note)}</div>` : ''}</td><td><b>${esc(x.now)}</b></td><td>${esc(x.target)}</td><td><span class="${TONE_CLS[x.tone] || ''}">${lvIcon(TONE_LV[x.tone])}${esc(x.gap)}</span></td></tr>`).join('')}</table>`;
 }
 
 // Kalkulator protein & air minum: parameter bebas, tidak disimpan
@@ -1501,7 +1544,7 @@ function historyHtml(list) {
   }).join('');
   const notes = list.some(r => measVal(r, 'catatan')) ? `<tr><td>Catatan</td>${list.map(r => `<td style="white-space:normal;text-align:left;min-width:120px">${esc(measVal(r, 'catatan') || '')}</td>`).join('')}${n > 1 ? '<td></td><td></td>' : ''}</tr>` : '';
   return `<div style="overflow-x:auto"><table class="htbl ba">${head}${rowsOf(MEAS)}${rowsOf(MEAS_CALC, 'calc')}${notes}</table></div>
-    <p class="stat-s" style="margin-top:8px">Baris berlatar abu = dihitung otomatis. Hijau = membaik, merah = memburuk (hanya untuk angka yang arah baiknya jelas). BF Navy: pria pakai lingkar perut & leher, wanita pinggang + panggul − leher. RFM pakai lingkar pinggang. BB maks. %BF = massa bebas lemak ÷ (1 − batas BF), memakai BF BIA.</p>${bfRefsHtml()}`;
+    <p class="stat-s" style="margin-top:8px">Baris berlatar abu = dihitung otomatis. Teal ▲/▼ = mendekati target, terakota ▲/▼ = menjauh dari target (hanya untuk angka yang arah baiknya jelas). BF Navy: pria pakai lingkar perut & leher, wanita pinggang + panggul − leher. RFM pakai lingkar pinggang. BB maks. %BF = massa bebas lemak ÷ (1 − batas BF), memakai BF BIA.</p>${bfRefsHtml()}`;
 }
 
 /* Grafik garis kecil (SVG). Palet divalidasi (CVD-safe) di atas latar putih. */
@@ -1577,11 +1620,11 @@ function rkRefs(kind) {
   if (kind === 'tidur') {
     const m = last('MCTQ'), p = last('PSQI'), st = last('StressTidur');
     if (m) out.push(`Chronotype ${m.data.chronotype}, social jet lag ${m.data.sjl}, sleep debt ${m.data.sleepDebt}.`);
-    if (p) out.push(`Skor PSQI ${p.data.skorTotal}/21 (${p.data.kategori}).`);
-    if (st && st.data.kategoriTidur) out.push(`Kualitas tidur (Stress-Tidur): ${st.data.kategoriTidur}.`);
+    if (p) out.push(`Skor PSQI ${p.data.skorTotal}/21 (${statusOf('psqi', p.data.kategori).label}).`);
+    if (st && st.data.kategoriTidur) out.push(`Kualitas tidur (Stress-Tidur): ${statusOf('tidur', st.data.kategoriTidur).label}.`);
   } else {
     const st = last('StressTidur');
-    if (st) out.push(`Tingkat stres (PSS-10) ${st.data.skorStress}/40 (${stresKategori(st.data)}).`);
+    if (st) out.push(`Tingkat stres (PSS-10) ${st.data.skorStress}/40 (${statusOf('stres', stresKategori(st.data)).label.toLowerCase()}).`);
     const s = (CD.sessions || [])[0];
     if (s && s.data.tenang) out.push(`Teknik menenangkan diri: ${s.data.tenang}.`);
   }
@@ -1767,7 +1810,7 @@ function renderBA() {
     <div class="card"><div class="card-title">Data Klien: Awal vs Re-assessment</div>
       ${points.length < 2 ? '<p class="stat-s" style="margin-bottom:8px">Belum ada re-assessment. Kirim link <b>Re-assessment tengah/akhir</b> lewat tombol 🔗 di atas.</p>' : ''}
       <div style="overflow-x:auto"><table class="tbl ba">${head}${table}</table></div>
-      <p class="stat-s" style="margin-top:8px">Hijau = membaik, merah = memburuk (untuk angka yang arah baiknya jelas). Perubahan berat badan tidak dinilai karena tergantung goal klien.</p></div>
+      <p class="stat-s" style="margin-top:8px">Teal = mendekati target, terakota = menjauh dari target (untuk angka yang arah baiknya jelas). Perubahan berat badan tidak dinilai karena tergantung goal klien.</p></div>
     <div class="card"><div class="card-title">Skor Tidur & Stres (semua pengisian)</div>
       <table class="tbl ba">${scores}<tr><td>MCTQ · chronotype & social jet lag</td><td colspan="2">${mctq || '<span class="none-text">belum diisi</span>'}</td></tr></table></div>
     <div class="card"><div class="card-title">Antropometri Coach (pertama vs terakhir)</div>${sessTbl}</div>

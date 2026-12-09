@@ -93,16 +93,84 @@
       ${moreHtml || ""}
     </div>`;
   }
-  const TONE = { baik: ["#1e8449", "#f1faf9"], sedang: ["#9a6b00", "#fef5e0"], perhatian: ["#b03a2e", "#fbecea"] };
-  function briefLabel(label) {
-    return `<div style="font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#2F9794;margin-bottom:6px">${escH(label)}</div>`;
+  /* ── Status netral 4 level (brand/BRAND.md, tabel Status; warna dari brand/tokens.css) ──
+     Satu level = satu ikon = satu warna di semua halaman. Warna tidak pernah berdiri sendiri:
+     chip selalu berisi ikon + teks. Palet ini hanya untuk status (bukan tren, intensitas, atau error). */
+  const STATUS = {
+    stabil:    { n: 1, nama: "Stabil",          ajak: "Stabil, pertahankan",             fill: "#2F9794", bg: "#f1faf9", fg: "#1e6b69" },
+    dijaga:    { n: 2, nama: "Perlu dijaga",    ajak: "Ada yang bisa dirapikan",         fill: "#e0a526", bg: "#fdf6e3", fg: "#8a5a00" },
+    perhatian: { n: 3, nama: "Perlu perhatian", ajak: "Layak jadi fokus sesi",           fill: "#c4622d", bg: "#fbeee6", fg: "#9a4515" },
+    prioritas: { n: 4, nama: "Prioritas",       ajak: "Prioritas dibahas bersama coach", fill: "#9e3a32", bg: "#fbecea", fg: "#8e2f27" }
+  };
+  // Ikon per level (24×24, ikut currentColor): centang, setengah lingkaran, sasaran, bendera
+  const STATUS_ICON = {
+    stabil: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></g>',
+    dijaga: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 2.5a9.5 9.5 0 0 1 0 19z" fill="currentColor"/>',
+    perhatian: '<g fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5"/></g><circle cx="12" cy="12" r="1.6" fill="currentColor"/>',
+    prioritas: '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V3.5"/><path d="M5 4h12.5l-2.5 4 2.5 4H5" fill="currentColor" fill-opacity=".25"/></g>'
+  };
+  // Kunci nada lama (baik/sedang/perhatian) tetap diterima
+  const OLD_TONE = { baik: "stabil", sedang: "dijaga" };
+  function statusKey(lv) { lv = OLD_TONE[lv] || lv; return STATUS[lv] ? lv : null; }
+  // Kalimat level untuk aria-label/title: "Stabil, pertahankan", "Perlu dijaga, ada yang bisa dirapikan", ...
+  function statusText(lv) {
+    const s = STATUS[statusKey(lv)];
+    if (!s) return "";
+    return s.ajak.toLowerCase().indexOf(s.nama.toLowerCase()) === 0 ? s.ajak : s.nama + ", " + s.ajak.toLowerCase();
   }
-  // chip = { t: 'Sedang', tone: 'baik' | 'sedang' | 'perhatian' } (opsional)
+  // Ikon di samping teks: aria-hidden. Ikon tanpa teks: beri label (role="img" + aria-label).
+  function statusIcon(lv, size, label) {
+    lv = statusKey(lv);
+    if (!lv) return "";
+    const a = label ? `role="img" aria-label="${escH(label)}"` : 'aria-hidden="true"';
+    return `<svg class="lv-ico" viewBox="0 0 24 24" width="${size || 14}" height="${size || 14}" ${a} focusable="false" style="flex-shrink:0;vertical-align:-2px">${STATUS_ICON[lv]}</svg>`;
+  }
+  /* Chip status: ikon + nama level (+ teks kategori bila berbeda). Tanpa level yang dikenal:
+     chip abu tanpa ikon, supaya tidak menampilkan level yang salah. */
+  function statusChip(lv, text, opts) {
+    opts = opts || {};
+    const k = statusKey(lv), s = k && STATUS[k];
+    const nama = s ? s.nama : "";
+    const t = text && (!s || String(text).toLowerCase() !== nama.toLowerCase()) ? String(text) : "";
+    const label = s ? nama + (t ? " · " + t : "") : t;
+    // opts.ajak: tampilkan kalimat ajakan level (tanpa mengulang nama level)
+    const ajakOnly = s && opts.ajak && !t && s.ajak.toLowerCase().indexOf(nama.toLowerCase()) === 0;
+    const sub = s && opts.ajak && !ajakOnly ? `<span style="font-weight:500"> · ${escH(s.ajak)}</span>` : "";
+    return `<span class="lv${k ? " lv-" + k : ""}" title="${escH(s ? "Status: " + statusText(k) : label)}" style="display:inline-flex;align-items:center;gap:5px;font-size:${opts.size || 12}px;font-weight:700;line-height:1.3;color:${s ? s.fg : "#566968"};background:${s ? s.bg : "#faf3ea"};border:1px solid ${s ? s.fill : "#e7e2da"};padding:3px 10px;border-radius:20px">${statusIcon(k, 14)}<span>${escH(ajakOnly ? s.ajak : label)}${sub}</span></span>`;
+  }
+  /* ── Peta tampilan: nilai tersimpan → [level, label tampilan] ─────────────
+     Nilai data yang disimpan ke Hub/Sheets TIDAK diubah (dipakai logika & riwayat).
+     Halaman dan Console menampilkan label netral lewat peta ini, jadi data lama tetap tampil benar. */
+  const STATUS_MAP = {
+    stres: { "Rendah": ["stabil", "Terkendali"], "Sedang": ["dijaga", "Mulai terasa"], "Tinggi": ["perhatian", "Sedang tinggi"] },
+    tidur: { "Restoratif": ["stabil", "Stabil"], "Bisa Lebih Optimal": ["dijaga", "Perlu dijaga"], "Perlu Perhatian": ["perhatian", "Perlu perhatian"] },
+    kendala: { "Aman": [null, "Tidak ada yang menonjol"] },
+    // Label > 10 tidak diubah (menunggu owner + tenaga ahli); hanya diberi level
+    psqi: { "Kualitas Tidur Baik": ["stabil", "Stabil (good sleeper)"], "Kualitas Tidur Buruk": ["perhatian", "Perlu perhatian (poor sleeper)"], "Gangguan Tidur Serius": ["prioritas", "Gangguan Tidur Serius"] },
+    sjl: { "Rendah": ["stabil", "Selaras"], "Sedang": ["dijaga", "Sedikit bergeser"], "Tinggi": ["perhatian", "Bergeser cukup jauh"], "Sangat tinggi": ["prioritas", "Bergeser jauh"] }
+  };
+  function statusOf(kind, stored) {
+    const m = (STATUS_MAP[kind] || {})[String(stored == null ? "" : stored).trim()];
+    return m ? { lv: m[0], label: m[1], stored: stored } : { lv: null, label: stored == null ? "" : String(stored), stored: stored };
+  }
+  // Level gabungan: yang terberat dari beberapa level
+  function statusMax() {
+    let best = null;
+    Array.prototype.forEach.call(arguments, lv => { const k = statusKey(lv); if (k && (!best || STATUS[k].n > STATUS[best].n)) best = k; });
+    return best;
+  }
+
+  function briefLabel(label) {
+    return `<div style="font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#1e6b69;margin-bottom:6px">${escH(label)}</div>`;
+  }
+  /* chip = { t: 'Terkendali', tone: 'stabil' | 'dijaga' | 'perhatian' | 'prioritas' } atau array chip (opsional).
+     Kunci lama 'baik' / 'sedang' masih diterima. */
   function briefBlock(label, text, chip) {
-    const c = chip && (TONE[chip.tone] || TONE.sedang);
+    const chips = (Array.isArray(chip) ? chip : chip ? [chip] : [])
+      .map(c => (c.pre ? `<span style="font-size:12px;font-weight:600;color:#33433f">${escH(c.pre)}</span> ` : "") + statusChip(c.tone, c.t));
     return `<div style="margin-top:14px;padding-top:12px;border-top:1px dashed #e7e2da">
       ${briefLabel(label)}
-      ${c ? `<span style="display:inline-block;font-size:11px;font-weight:700;color:${c[0]};background:${c[1]};padding:3px 10px;border-radius:20px;margin-bottom:6px">${escH(chip.t)}</span>` : ""}
+      ${chips.length ? `<div style="display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:6px">${chips.map(c => `<span>${c}</span>`).join("")}</div>` : ""}
       ${text ? `<div style="font-size:12px;line-height:1.7;color:#33433f">${escH(text)}</div>` : ""}
     </div>`;
   }
@@ -278,5 +346,5 @@
 
   prefillFromURL();
 
-  window.SCL = { normalizeWA, validName, cleanName, getIdentity, saveIdentity, bindIdentity, hitungUsia, send, toast, readLS, writeLS, isClientMode, showFullResult, briefHtml, briefBlock, briefTags, briefSpectrum, closingText, consultButtonHtml, clientThanksHtml, showClientThanks };
+  window.SCL = { normalizeWA, validName, cleanName, getIdentity, saveIdentity, bindIdentity, hitungUsia, send, toast, readLS, writeLS, isClientMode, showFullResult, briefHtml, briefBlock, briefTags, STATUS, STATUS_MAP, statusKey, statusText, statusIcon, statusChip, statusOf, statusMax, briefSpectrum, closingText, consultButtonHtml, clientThanksHtml, showClientThanks };
 })();

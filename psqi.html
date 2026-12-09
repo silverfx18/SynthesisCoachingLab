@@ -498,9 +498,12 @@
     font-size: 11px;
     font-weight: 600;
   }
-  .badge-good { background: #dcf5f4; color: #1e6b69; }
-  .badge-poor { background: #fde8d8; color: #9b4820; }
-  .badge-bad { background: #fdd; color: #8b1a1a; }
+  .badge { display: inline-flex; align-items: center; gap: 5px; border: 1px solid; }
+  .badge svg { flex-shrink: 0; }
+  /* level status: brand/tokens.css (Stabil, Perlu perhatian, Prioritas) */
+  .lvl-1 { background: #f1faf9; color: #1e6b69; border-color: #2F9794; }
+  .lvl-3 { background: #fbeee6; color: #9a4515; border-color: #c4622d; }
+  .lvl-4 { background: #fbecea; color: #8e2f27; border-color: #9e3a32; }
 
   /* TOMBOL COCHING LAB */
   .actions {
@@ -801,17 +804,17 @@
       <tr><th>Skor Total</th><th>Interpretasi</th><th>Rekomendasi</th></tr>
       <tr>
         <td><strong>0 – 5</strong></td>
-        <td><span class="badge badge-good">Kualitas Baik</span></td>
-        <td>Pola tidur sehat. Pertahankan konsistensi.</td>
+        <td><span class="badge lvl-1" data-lv="stabil">Stabil · good sleeper (≤ 5)</span></td>
+        <td>Pola tidur mendukung pemulihan. Pertahankan konsistensinya.</td>
       </tr>
       <tr>
         <td><strong>6 – 10</strong></td>
-        <td><span class="badge badge-poor">Kualitas Buruk</span></td>
-        <td>Ada masalah signifikan. Identifikasi komponen tertinggi, lakukan intervensi sleep hygiene.</td>
+        <td><span class="badge lvl-3" data-lv="perhatian">Perlu perhatian · poor sleeper (&gt; 5)</span></td>
+        <td>Ada beberapa komponen yang layak jadi fokus sesi. Mulai dari komponen dengan skor tertinggi (sleep hygiene).</td>
       </tr>
       <tr>
         <td><strong>> 10</strong></td>
-        <td><span class="badge badge-bad">Gangguan Tidur Serius</span></td>
+        <td><span class="badge lvl-4" data-lv="prioritas">Gangguan Tidur Serius</span></td>
         <td>Perlu evaluasi lebih lanjut. Pertimbangkan rujukan ke profesional kesehatan.</td>
       </tr>
     </table>
@@ -1006,11 +1009,11 @@ function hitungSkor() {
   // Output Interpretasi Klinis
   let interp = '';
   if (total <= 5) {
-    interp = `<strong>Kualitas Tidur Baik (Good Sleeper)</strong> — Skor ${total}/21. Pola tidur Anda berada dalam batas rentang adaptif yang sehat. Pertahankan jadwal jam sirkadian ini secara konsisten.`;
+    interp = `${SCL.statusChip('stabil', 'good sleeper')} — Skor ${total}/21. Pola tidurmu mendukung pemulihan. Pertahankan jadwal ini secara konsisten.`;
   } else if (total <= 10) {
-    interp = `<strong>Kualitas Tidur Buruk (Poor Sleeper)</strong> — Skor ${total}/21. Terindikasi adanya kendala istirahat yang signifikan. Evaluasi nilai komponen skor tertinggi (skor 2 atau 3) sebagai fokus utama intervensi <em>sleep hygiene</em> Anda.`;
+    interp = `${SCL.statusChip('perhatian', 'poor sleeper, PSQI > 5')} — Skor ${total}/21. Ada beberapa komponen tidur yang layak jadi fokus sesi. Mulai dari komponen dengan skor 2 atau 3 sebagai fokus <em>sleep hygiene</em>.`;
   } else {
-    interp = `<strong>Gangguan Tidur Serius</strong> — Skor ${total}/21. Skor global menunjukkan hambatan tidur yang berat mendalam. Sangat direkomendasikan untuk melakukan konsultasi klinis lanjutan bersama profesional kesehatan medis atau spesialis somnologi.`;
+    interp = `${SCL.statusIcon('prioritas', 14)} <strong>Gangguan Tidur Serius</strong> — Skor ${total}/21. Skor global menunjukkan hambatan tidur yang berat mendalam. Sangat direkomendasikan untuk melakukan konsultasi klinis lanjutan bersama profesional kesehatan medis atau spesialis somnologi.`;
   }
   targetInterpretation.innerHTML = interp;
 
@@ -1062,16 +1065,17 @@ function hitungSkor() {
 
   if (document.body.classList.contains('klien')) {
     // Gambaran umum: kategori lembut + arti umum + area yang paling berpengaruh (tanpa angka & rekomendasi klinis)
-    const singkat = total <= 5 ? 'Kualitas tidurmu tergolong baik' : total <= 10 ? 'Kualitas tidurmu perlu perhatian' : 'Kualitas tidurmu perlu perhatian lebih';
+    const singkat = total <= 5 ? 'Tidurmu stabil, pertahankan' : total <= 10 ? 'Tidurmu layak jadi fokus sesi' : 'Tidurmu jadi prioritas untuk dibahas bersama coach';
+    const lvTidur = total <= 5 ? 'stabil' : total <= 10 ? 'perhatian' : 'prioritas';
     const arti = total <= 5
       ? 'Secara umum pola tidurmu sudah mendukung pemulihan tubuh. Yang perlu dijaga adalah konsistensinya, terutama saat sedang sibuk atau stres.'
       : total <= 10
-        ? 'Ada beberapa bagian dari tidurmu yang belum optimal. Kondisi seperti ini cukup umum dan biasanya bisa membaik dengan penyesuaian kebiasaan yang tepat.'
-        : 'Beberapa aspek tidurmu cukup terganggu dan kemungkinan sudah terasa pada energi atau suasana hati sehari-hari. Ini layak diperhatikan dengan serius, dan bila perlu dibicarakan juga dengan tenaga kesehatan.';
-    const AREA = { c1: 'Kualitas tidur yang dirasakan', c2: 'Waktu untuk bisa terlelap', c3: 'Lama tidur', c4: 'Waktu di kasur yang benar-benar dipakai tidur', c5: 'Gangguan saat tidur', c6: 'Pemakaian obat tidur', c7: 'Energi & fokus di siang hari' };
+        ? 'Ada beberapa bagian dari tidurmu yang belum optimal. Kondisi seperti ini cukup umum dan biasanya bisa membaik dengan penyesuaian kebiasaan yang tepat. Kita pilih satu kebiasaan untuk dirapikan di sesi.'
+        : 'Beberapa aspek tidurmu sedang terganggu dan mungkin sudah terasa pada energi atau suasana hati. Ini prioritas yang akan kita bahas bersama, dan bila perlu, bicarakan juga dengan dokter.';
+    const AREA = { c1: 'Kualitas tidur yang dirasakan', c2: 'Waktu untuk bisa terlelap', c3: 'Lama tidur', c4: 'Waktu di kasur yang benar-benar dipakai tidur', c5: 'Hal yang mengganggu saat tidur', c6: 'Pemakaian obat tidur', c7: 'Energi & fokus di siang hari' };
     const area = Object.keys(AREA).filter(k => scores[k] >= 2).sort((a, b) => scores[b] - scores[a]).slice(0, 3).map(k => AREA[k]);
     targetInterpretation.innerHTML = `<div style="background:#fff;border-radius:12px;overflow:hidden;font-family:Montserrat,sans-serif">
-      ${SCL.briefHtml(singkat, arti, null, SCL.briefTags('Area yang paling berpengaruh', area))}
+      ${SCL.briefHtml(singkat, arti, null, SCL.briefBlock('Status', '', { tone: lvTidur }) + SCL.briefTags('Area yang paling berpengaruh', area))}
       <div style="padding:14px 24px;font-size:12px;line-height:1.7;color:#33433f">${SCL.closingText()} Ringkasan jawabanmu ada di bawah dan bisa disimpan lewat tombol Cetak / PDF.${SCL.consultButtonHtml() ? '<br>' + SCL.consultButtonHtml() : ''}</div>
     </div>`;
     document.getElementById('summaryPrintBlock').classList.add('show');
@@ -1102,6 +1106,8 @@ document.getElementById('tanggal').valueAsDate = new Date();
   document.getElementById(id).addEventListener('change', updateEfficiencyAlert);
 });
 SCL.bindIdentity({ nama: 'nama', wa: 'wa', usia: 'usia' });
+// Ikon level di badge panduan (warna tidak berdiri sendiri)
+document.querySelectorAll('.badge[data-lv]').forEach(b => b.insertAdjacentHTML('afterbegin', SCL.statusIcon(b.dataset.lv, 13)));
 // Hasil singkat untuk semua pengisi; skor komponen, total & panduan hanya dengan ?hasil=1 (coach)
 if (!SCL.showFullResult()) {
   const klien = SCL.isClientMode();

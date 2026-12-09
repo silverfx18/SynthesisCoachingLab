@@ -21,12 +21,14 @@ Disahkan owner (Felix) pada 2026-12-09. Token ada di `brand/tokens.css`. Salinan
 ## Status (4 level, label netral)
 | Level | Fill | Latar | Teks | Ikon | Label |
 |---|---|---|---|---|---|
-| Stabil | `#2F9794` | `#f1faf9` | `#1e6b69` | lingkaran centang | Stabil, pertahankan |
-| Perlu dijaga | `#e0a526` | `#fdf6e3` | `#8a5a00` | titik | Ada yang bisa dirapikan |
-| Perlu perhatian | `#c4622d` | `#fbeee6` | `#9a4515` | segitiga | Layak jadi fokus sesi |
-| Prioritas | `#9e3a32` | `#fbecea` | `#8e2f27` | belah ketupat | Prioritas dibahas bersama coach |
+| Stabil | `#2F9794` | `#f1faf9` | `#1e6b69` | centang dalam lingkaran | Stabil, pertahankan |
+| Perlu dijaga | `#e0a526` | `#fdf6e3` | `#8a5a00` | setengah lingkaran | Ada yang bisa dirapikan |
+| Perlu perhatian | `#c4622d` | `#fbeee6` | `#9a4515` | sasaran (lingkaran bertingkat) | Layak jadi fokus sesi |
+| Prioritas | `#9e3a32` | `#fbecea` | `#8e2f27` | bendera | Prioritas dibahas bersama coach |
 
 Alasan: hijau dan merah sulit dibedakan pembaca buta warna, dan merah terang terasa seperti diagnosis. Warna tidak pernah berdiri sendiri: selalu ada ikon dan label.
+
+Ikon (disahkan owner 2026-12-09): centang, setengah lingkaran, sasaran, bendera. Bentuknya berbeda-beda supaya level tetap terbaca tanpa warna dan di cetakan hitam-putih. Tidak memakai bentuk bernada alarm (segitiga peringatan, silang, tanda seru) dan tidak memakai emoji (✅ ⚠️ ❌ 🔴 🟡 🟢) untuk status. SVG-nya ada di `shared.js` (`STATUS_ICON`, `SCL.statusIcon`) dan salinannya di Coach Console (`SCL_ICON`). Ikon di samping teks memakai `aria-hidden="true"`; ikon yang berdiri sendiri memakai `role="img"` dan `aria-label` yang menyebut level, bukan warna.
 
 ## Chronotype (bukan status)
 Bear `#7a5a43` (cokelat, selaras ilustrasi), Lion `#c9962b` (emas; teks besar pakai `#a97a1a`), Wolf `#3a3a6e`. Tampilkan sebagai kartu dengan ilustrasi hewan, jangan sebagai pil status. Spektrum: emas ke cokelat ke navy.

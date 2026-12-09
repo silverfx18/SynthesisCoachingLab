@@ -115,10 +115,11 @@ textarea.inp{min-height:70px;resize:vertical;line-height:1.5;}
 .stat-label{font-size:8.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);margin-bottom:4px;}
 .stat-val{font-size:20px;font-weight:900;color:var(--teal);line-height:1.1;}
 .stat-val small{font-size:10px;font-weight:600;color:var(--muted);}
-.stat-cat{display:inline-block;margin-top:5px;font-size:9.5px;font-weight:700;padding:2px 8px;border-radius:12px;}
+.stat-cat{display:inline-flex;align-items:center;gap:4px;margin-top:5px;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:12px;}
+/* level status (brand/tokens.css): ok = Stabil, warn = Perlu dijaga, risk = Perlu perhatian */
 .cat-ok{background:var(--green-bg);color:#1e6b69;}
-.cat-warn{background:var(--yellow-bg);color:#a86a00;}
-.cat-risk{background:var(--red-bg);color:#8e2f27;}
+.cat-warn{background:var(--yellow-bg);color:#8a5a00;}
+.cat-risk{background:var(--orange-bg);color:#9a4515;}
 .cat-na{background:var(--cream);color:var(--muted);}
 .calc-note{font-size:10px;color:var(--muted);margin-top:8px;line-height:1.5;}
 
@@ -146,7 +147,8 @@ textarea.inp{min-height:70px;resize:vertical;line-height:1.5;}
 .rc-sec-title{font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--teal);margin-bottom:12px;}
 .rc-text{font-size:12px;line-height:1.7;}
 .notice{border-radius:10px;padding:14px 18px;font-size:11.5px;line-height:1.65;border:1.5px solid;}
-.notice-warn{background:var(--yellow-bg);border-color:var(--yellow);}
+.notice-warn{background:var(--orange-bg);border-color:var(--orange);}
+.notice .lv-ico{vertical-align:-3px;margin-right:4px;}
 .notice-ok{background:var(--green-bg);border-color:var(--green);}
 .next-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;}
 .next-item{display:block;text-decoration:none;color:var(--dark);border:1.5px solid var(--cream2);border-radius:10px;padding:12px 14px;transition:all .15s;}
@@ -497,8 +499,8 @@ const BASE_STEPS = [
     { id: 'support', t: 'radio', q: 'Saat sedang down, apakah kamu punya orang yang bisa diandalkan?', req: true, opts: ['Ya, ada', 'Kadang / tidak selalu', 'Belum ada'] },
     { id: 'gNilai', t: 'group', title: 'Nilai Kondisimu Saat Ini', sub: 'Skala 1–10 · dipakai untuk melihat perkembanganmu nanti' },
     { id: 'nilaiEnergi', t: 'scale', q: 'Energi sehari-hari', req: true, min: 1, max: 10, lo: 'Sangat lelah', hi: 'Sangat bertenaga' },
-    { id: 'nilaiTidur', t: 'scale', q: 'Kualitas tidur', req: true, min: 1, max: 10, lo: 'Sangat buruk', hi: 'Sangat nyenyak' },
-    { id: 'nilaiMood', t: 'scale', q: 'Mood / suasana hati', req: true, min: 1, max: 10, lo: 'Sangat buruk', hi: 'Sangat baik' },
+    { id: 'nilaiTidur', t: 'scale', q: 'Kualitas tidur', req: true, min: 1, max: 10, lo: 'Sangat kurang', hi: 'Sangat nyenyak' },
+    { id: 'nilaiMood', t: 'scale', q: 'Mood / suasana hati', req: true, min: 1, max: 10, lo: 'Sangat kurang', hi: 'Sangat baik' },
     { id: 'nilaiKontrolMakan', t: 'scale', q: 'Rasa percaya diri mengatur pola makan', req: true, min: 1, max: 10, lo: 'Tidak yakin', hi: 'Sangat yakin' }
   ]}
 ];
@@ -728,7 +730,7 @@ function calcBody() {
   }
   if (pg && A.jk) {
     const cut = L ? 90 : 80;
-    r.pinggangKat = pg >= cut ? [`Di atas batas Asia (${cut} cm)`, 'risk'] : [`Di bawah batas Asia (${cut} cm)`, 'ok'];
+    r.pinggangKat = pg >= cut ? [`Di atas acuan Asia (${cut} cm)`, 'risk'] : [`Dalam acuan Asia (${cut} cm)`, 'ok'];
   }
   if (pg && pp && A.jk) {
     r.whr = pg / pp;
@@ -742,9 +744,11 @@ function calcBody() {
   return r;
 }
 
+// Kunci kategori tersimpan ('ok' / 'warn' / 'risk', dipakai flag) → level status untuk ikon; 'na' tanpa ikon
+const CAT_LV = { ok: 'stabil', warn: 'dijaga', risk: 'perhatian' };
 function statHtml(label, val, unit, kat) {
   return `<div class="stat"><div class="stat-label">${label}</div><div class="stat-val">${val}${unit ? ` <small>${unit}</small>` : ''}</div>
-    ${kat ? `<span class="stat-cat cat-${kat[1]}">${kat[0]}</span>` : ''}</div>`;
+    ${kat ? `<span class="stat-cat cat-${kat[1]}">${SCL.statusIcon(CAT_LV[kat[1]], 12)}${kat[0]}</span>` : ''}</div>`;
 }
 
 function calcHtml(r) {
@@ -854,15 +858,15 @@ function coachFlags(r) {
   if (has(A, 'gejala', 'Lendir di feses')) f.push('Lendir di feses: gali lebih lanjut / pertimbangkan rujukan');
   if (isF(A) && A.hamil && A.hamil !== 'Tidak hamil / menyusui') f.push(`Status: ${A.hamil}`);
   if (any(A, 'kronis', 'Tidak ada')) f.push(`Penyakit terdiagnosis: ${A.kronis.join(', ')}`);
-  if (num(A.kesiapan) != null && num(A.kesiapan) <= 4) f.push(`Kesiapan berubah rendah (${A.kesiapan}/10): eksplorasi ambivalensi (MI)`);
+  if (num(A.kesiapan) != null && num(A.kesiapan) <= 4) f.push(`Kesiapan berubah masih ${A.kesiapan}/10: eksplorasi ambivalensi (MI)`);
   if (A.bbTren === 'Turun' && A.bbTrenSengaja === 'Tidak disengaja') f.push(`BB turun ${A.bbTrenKg || '?'} kg tanpa disengaja`);
   if (has(A, 'diet', 'Obat / teh pelangsing')) f.push('Pernah pakai obat/teh pelangsing');
-  if (A.support === 'Belum ada') f.push('Belum punya support system');
+  if (A.support === 'Belum ada') f.push('Support system belum ada, bisa dibangun bersama');
   const t = String(A.tensi || '').match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
   if (t && (+t[1] >= 140 || +t[2] >= 90)) f.push(`Tensi mandiri tinggi (${t[1]}/${t[2]})`);
   if (r.bmiKat && r.bmiKat[1] === 'risk') f.push(`BMI ${fmt(r.bmi)} (${r.bmiKat[0]})`);
   if (A.kesehatanBaru === 'Ada') f.push(`Perubahan kesehatan sejak awal program: ${A.kesehatanBaruDetail || '-'}`);
-  if (RE && num(A.yakinPertahankan) != null && num(A.yakinPertahankan) <= 5) f.push(`Keyakinan mempertahankan kebiasaan rendah (${A.yakinPertahankan}/10)`);
+  if (RE && num(A.yakinPertahankan) != null && num(A.yakinPertahankan) <= 5) f.push(`Keyakinan mempertahankan kebiasaan masih ${A.yakinPertahankan}/10`);
   return f;
 }
 
@@ -920,6 +924,9 @@ function showResult() {
   document.getElementById('rParq').innerHTML = parqYes
     ? `<div class="notice notice-warn"><b>Ada jawaban "Ya" di cek kesiapan aktivitas fisik.</b> Ini bukan berarti kamu tidak boleh bergerak. Sebelum mulai latihan yang lebih berat dari biasanya, sebaiknya konsultasikan dulu dengan dokter. Coach akan membahasnya bersamamu di sesi pertama supaya programnya tetap aman.</div>`
     : `<div class="notice notice-ok"><b>Aman untuk mulai bergerak.</b> Tidak ada jawaban "Ya" di cek kesiapan aktivitas fisik. Tetap mulai bertahap, dan kabari coach kalau ada keluhan baru.</div>`;
+
+  const parqBox = document.querySelector('#rParq .notice');
+  if (parqBox) parqBox.insertAdjacentHTML('afterbegin', SCL.statusIcon(parqYes ? 'perhatian' : 'stabil', 15));
 
   const bySec = {};
   raw.filter(x => x.s !== 'Flag untuk Coach' && x.s !== 'Hitungan Otomatis' && x.v).forEach(x => { (bySec[x.s] = bySec[x.s] || []).push(x); });
