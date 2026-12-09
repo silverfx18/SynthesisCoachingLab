@@ -17,8 +17,9 @@
   --dark: #0e181d;
   --muted: #6b7d7c;
   --white: #ffffff;
-  --lion: #e8892a;
-  --bear: #2F9794;
+  --lion: #c9962b;
+  --lion-text: #a97a1a;
+  --bear: #7a5a43;
   --wolf: #3a3a6e;
   --sjl-low: #2F9794;
   --sjl-mid: #c4622d;
@@ -203,7 +204,7 @@ body { font-family: 'Montserrat', sans-serif; background: var(--cream); color: v
 
 .spectrum-wrap { padding: 0 32px 20px; border-bottom: 1px solid var(--cream2); }
 .spectrum-label { font-size: 9px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
-.spectrum-bar { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #e8892a 0%, #e8a02a 22%, #2F9794 40%, #2F9794 65%, #3a3a6e 82%, #1a1a4e 100%); margin-bottom: 24px; }
+.spectrum-bar { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #c9962b 0%, #b08a3a 22%, #7a5a43 45%, #5b4a6a 70%, #3a3a6e 85%, #1a1a4e 100%); margin-bottom: 24px; }
 .spectrum-labels { position: relative; height: 28px; font-size: 9px; color: var(--muted); font-weight: 600; margin-top: 6px; }
 .spectrum-labels span { position: absolute; top: 0; transform: translateX(-50%); text-align: center; white-space: nowrap; }
 .spectrum-pointer { position: absolute; top: -5px; width: 20px; height: 20px; border-radius: 50%; background: white; border: 3px solid var(--dark); transform: translateX(-50%); transition: left 0.5s ease; }
@@ -252,10 +253,10 @@ body { font-family: 'Montserrat', sans-serif; background: var(--cream); color: v
   .chrono-hero { flex-direction: column; text-align: center; }
 }
 
-.lion .chrono-badge { background: #fde8cc; color: #b5631a; }
-.lion .chrono-name { color: var(--lion); }
+.lion .chrono-badge { background: #fbf1dc; color: #7a5410; }
+.lion .chrono-name { color: var(--lion-text); }
 .lion .spectrum-pointer { border-color: var(--lion); }
-.bear .chrono-badge { background: #d0f0ef; color: var(--teal-dark); }
+.bear .chrono-badge { background: #f3ece5; color: #5c4330; }
 .bear .chrono-name { color: var(--bear); }
 .bear .spectrum-pointer { border-color: var(--bear); }
 .wolf .chrono-badge { background: #ddddf5; color: #2a2a5a; }
