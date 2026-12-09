@@ -735,11 +735,12 @@ function calcBody() {
   if (pg && pp && A.jk) {
     r.whr = pg / pp;
     const cut = L ? 0.90 : 0.85;
-    r.whrKat = r.whr >= cut ? [`≥ ${fmt(cut, 2)} · berisiko`, 'risk'] : [`< ${fmt(cut, 2)} · baik`, 'ok'];
+    // bandingkan nilai 2 desimal (yang ditampilkan & disimpan), sama dengan Coach Console
+    r.whrKat = Math.round(r.whr * 100) / 100 >= cut ? [`≥ ${fmt(cut, 2)} · berisiko`, 'risk'] : [`< ${fmt(cut, 2)} · baik`, 'ok'];
   }
   if (pg && tb) {
     r.whtr = pg / tb;
-    r.whtrKat = r.whtr >= 0.5 ? ['≥ 0,5 · berisiko', 'risk'] : ['< 0,5 · baik', 'ok'];
+    r.whtrKat = Math.round(r.whtr * 100) / 100 >= 0.5 ? ['≥ 0,5 · berisiko', 'risk'] : ['< 0,5 · baik', 'ok'];
   }
   return r;
 }

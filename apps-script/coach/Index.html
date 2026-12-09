@@ -1338,7 +1338,11 @@ function bodyTargets() {
   const tm = tb ? tb / 100 : null;
   if (tm) { t.w.ideal = 22.9 * tm * tm; t.w.idealLo = 18.5 * tm * tm; }
   if (r.bbMaxFat) t.w.bf = r.bbMaxFat;
-  const diff = (v, target, unit, dd) => v == null || target == null ? '' : v > target ? `${fmt(v - target, dd)} ${unit} di atas` : 'sudah di bawah batas';
+  // Bandingkan nilai yang sudah dibulatkan seperti yang ditampilkan; acuan "< batas" → tepat di batas belum lolos
+  const rnd = (v, dd) => Math.round(v * Math.pow(10, dd)) / Math.pow(10, dd);
+  const over = (v, target, dd) => rnd(v, dd) >= target;
+  const diff = (v, target, unit, dd) => { if (v == null || target == null) return ''; const x = rnd(v, dd);
+    return x > target ? `${fmt(x - target, dd)}${unit ? ' ' + unit : ''} di atas batas` : x === target ? 'tepat di batas (belum di bawah)' : 'di bawah batas'; };
   if (tm) t.rows.push({ k: 'BB ideal (BMI Asia 18,5–22,9)', now: bb != null ? `${fmt(bb, 1)} kg` : '–', target: `${fmt(t.w.idealLo, 1)}–${fmt(t.w.ideal, 1)} kg`,
     gap: bb == null ? '' : bb > t.w.ideal ? `turun ${fmt(bb - t.w.ideal, 1)} kg ke batas atas` : bb < t.w.idealLo ? `naik ${fmt(t.w.idealLo - bb, 1)} kg` : 'dalam rentang', tone: bb == null ? '' : bb > t.w.ideal || bb < t.w.idealLo ? 'bad' : 'ok' });
   if (r.bbMaxFat) t.rows.push({ k: `BB dengan BF target coach (${L ? BF_TARGET.L : BF_TARGET.P}%)`, now: `${fmt(bb, 1)} kg`, target: `≤ ${fmt(r.bbMaxFat, 1)} kg`,
@@ -1348,11 +1352,11 @@ function bodyTargets() {
     const asia = L ? 90 : 80, whtr = tb ? 0.5 * tb : null, ketat = whtr != null ? Math.min(asia, whtr) : asia;
     t.rows.push({ k: `Lingkar ${wLbl} maks.`, now: w != null ? `${fmt(w, 1)} cm` : '–', target: `< ${asia} cm (Asia)${whtr != null ? ` · ≤ ${fmt(whtr, 1)} cm (½ tinggi)` : ''}`,
       gap: w == null ? '' : w >= ketat ? `turun ${fmt(w - ketat, 1)} cm` : 'di bawah batas', tone: w == null ? '' : w >= ketat ? 'bad' : 'ok' });
-    if (r.whr != null) t.rows.push({ k: 'Rasio pinggang–panggul', now: fmt(r.whr, 2), target: `< ${L ? '0,90' : '0,85'}`, gap: diff(r.whr, L ? 0.9 : 0.85, '', 2), tone: r.whr >= (L ? 0.9 : 0.85) ? 'bad' : 'ok' });
+    if (r.whr != null) t.rows.push({ k: 'Rasio pinggang–panggul', now: fmt(r.whr, 2), target: `< ${L ? '0,90' : '0,85'}`, gap: diff(r.whr, L ? 0.9 : 0.85, '', 2), tone: over(r.whr, L ? 0.9 : 0.85, 2) ? 'bad' : 'ok' });
     if (bf != null) { const tg = L ? BF_TARGET.L : BF_TARGET.P, ob = L ? BF_OBESITAS.L : BF_OBESITAS.P;
       t.rows.push({ k: 'Body fat (BIA)', now: `${fmt(bf, 1)}%`, target: `≤ ${tg}% (target coach) · obesitas ≥ ${ob}%`, gap: bf > tg ? `turun ${fmt(bf - tg, 1)} poin` : 'tercapai', tone: bf >= ob ? 'bad' : bf > tg ? 'mid' : 'ok' }); }
   }
-  if (r.whtr != null) t.rows.push({ k: 'Rasio pinggang–tinggi', now: fmt(r.whtr, 2), target: '< 0,50', gap: diff(r.whtr, 0.5, '', 2), tone: r.whtr >= 0.5 ? 'bad' : 'ok' });
+  if (r.whtr != null) t.rows.push({ k: 'Rasio pinggang–tinggi', now: fmt(r.whtr, 2), target: '< 0,50', gap: diff(r.whtr, 0.5, '', 2), tone: over(r.whtr, 0.5, 2) ? 'bad' : 'ok' });
   const vis = num(m.visceral);
   if (vis != null) t.rows.push({ k: 'Visceral fat (alat)', now: fmt(vis, 0), target: '1–9 normal · 10–14 tinggi · ≥ 15 sangat tinggi', gap: vis >= 15 ? 'sangat tinggi' : vis >= 10 ? 'tinggi' : 'normal', tone: vis >= 15 ? 'bad' : vis >= 10 ? 'mid' : 'ok', note: 'skala Omron/Tanita; tergantung merek alat' });
   // Vital

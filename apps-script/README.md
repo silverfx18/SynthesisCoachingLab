@@ -106,6 +106,8 @@ Kode Apps Script **tidak** ikut ter-update otomatis dari GitHub. Setiap kali `Co
 
 **Batas body fat**: `BF_TARGET` (20% pria / 28% wanita, target coach) dan `BF_OBESITAS` (25% / 35%, definisi obesitas yang lazim di penelitian) di `coach/Index.html`. Referensi jurnal tampil di bawah tabel Antropometri.
 
+**Jam & tanggal di sheet**: Collector dan Coach menyimpan jam ("21:25") dan tanggal ("1988-03-02") sebagai teks. Data lama yang sudah diubah Sheets jadi nilai waktu (tanggal 30-12-1899) dibaca ulang dari tampilan sel, jadi Console dan prompt AI menampilkan "21:25", bukan tanggal 1899.
+
 **Hasil untuk pengisi**: semua orang (klien & publik) melihat **gambaran umum** tanpa angka mentah dan saran spesifik.
 - MCTQ: chronotype + deskripsi, posisi di spektrum, status social jet lag.
 - PSQI: kategori + arti umum + area yang paling berpengaruh.
