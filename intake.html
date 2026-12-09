@@ -10,8 +10,8 @@
 :root {
   --teal:#2F9794; --teal-light:#3db8b4; --teal-dark:#1e6b69; --teal-btn:#247a77;
   --cream:#faf3ea; --cream2:#e7e2da; --dark:#0e181d; --muted:#6b7d7c; --white:#ffffff;
-  --green:#27ae60; --green-bg:#eafaf1; --yellow:#f39c12; --yellow-bg:#fef9e7;
-  --orange:#e67e22; --orange-bg:#fdf2e9; --red:#c0392b; --red-bg:#fdedec;
+  --green:#2F9794; --green-bg:#f1faf9; --yellow:#e0a526; --yellow-bg:#fdf6e3;
+  --orange:#c4622d; --orange-bg:#fbeee6; --red:#9e3a32; --red-bg:#fbecea;
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:'Montserrat',sans-serif;background:var(--cream);color:var(--dark);min-height:100vh;}
@@ -52,7 +52,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--cream);color:var(--dar
 .q-item:last-child{border-bottom:none;}
 .q-item.invalid{background:#fff6f5;box-shadow:inset 3px 0 0 var(--red);}
 .q-text{font-size:12.5px;font-weight:600;color:var(--dark);margin-bottom:10px;line-height:1.5;}
-.q-text .req{color:var(--red);margin-left:2px;}
+.q-text .req{color:#8e2f27;margin-left:2px;}
 .q-help{font-size:10.5px;color:var(--muted);font-weight:400;margin:-6px 0 10px;line-height:1.55;}
 
 /* INPUTS */
@@ -116,14 +116,14 @@ textarea.inp{min-height:70px;resize:vertical;line-height:1.5;}
 .stat-val{font-size:20px;font-weight:900;color:var(--teal);line-height:1.1;}
 .stat-val small{font-size:10px;font-weight:600;color:var(--muted);}
 .stat-cat{display:inline-block;margin-top:5px;font-size:9.5px;font-weight:700;padding:2px 8px;border-radius:12px;}
-.cat-ok{background:var(--green-bg);color:var(--green);}
+.cat-ok{background:var(--green-bg);color:#1e6b69;}
 .cat-warn{background:var(--yellow-bg);color:#a86a00;}
-.cat-risk{background:var(--red-bg);color:var(--red);}
+.cat-risk{background:var(--red-bg);color:#8e2f27;}
 .cat-na{background:var(--cream);color:var(--muted);}
 .calc-note{font-size:10px;color:var(--muted);margin-top:8px;line-height:1.5;}
 
 /* ERROR & TOMBOL */
-.error-box{margin:14px 36px 0;background:#fff0f0;border:1.5px solid var(--red);border-radius:8px;padding:12px 18px;font-size:12px;color:var(--red);display:none;line-height:1.5;}
+.error-box{margin:14px 36px 0;background:#fff0f0;border:1.5px solid var(--red);border-radius:8px;padding:12px 18px;font-size:12px;color:#8e2f27;display:none;line-height:1.5;}
 .actions{margin:22px 36px 0;display:flex;gap:12px;flex-wrap:wrap;align-items:center;}
 .actions .spacer{flex:1;}
 .btn{padding:12px 24px;border-radius:8px;font-family:'Montserrat',sans-serif;font-size:11px;font-weight:700;letter-spacing:1px;cursor:pointer;border:none;text-transform:uppercase;transition:all .2s;text-decoration:none;display:inline-block;}
@@ -298,11 +298,11 @@ const UKUR_SVG = `
   <text x="100" y="162" text-anchor="middle" font-size="7" fill="#9aa6a5" font-family="Montserrat">tulang panggul atas</text>
   <circle cx="100" cy="134" r="2" fill="#6b7d7c"/>
   <line x1="56" y1="120" x2="178" y2="120" stroke="#2F9794" stroke-width="2.2"/>
-  <line x1="56" y1="134" x2="178" y2="134" stroke="#e67e22" stroke-width="2.2" stroke-dasharray="5 3"/>
+  <line x1="56" y1="134" x2="178" y2="134" stroke="#c4622d" stroke-width="2.2" stroke-dasharray="5 3"/>
   <line x1="42" y1="196" x2="178" y2="196" stroke="#1e6b69" stroke-width="2.2"/>
   <text x="182" y="116" font-size="10" font-weight="700" fill="#2F9794" font-family="Montserrat">① Pinggang</text>
   <text x="182" y="126" font-size="7.5" fill="#6b7d7c" font-family="Montserrat">tengah rusuk–panggul</text>
-  <text x="182" y="142" font-size="10" font-weight="700" fill="#e67e22" font-family="Montserrat">② Perut</text>
+  <text x="182" y="142" font-size="10" font-weight="700" fill="#c4622d" font-family="Montserrat">② Perut</text>
   <text x="182" y="152" font-size="7.5" fill="#6b7d7c" font-family="Montserrat">sejajar pusar</text>
   <text x="182" y="194" font-size="10" font-weight="700" fill="#1e6b69" font-family="Montserrat">③ Panggul</text>
   <text x="182" y="204" font-size="7.5" fill="#6b7d7c" font-family="Montserrat">bokong terlebar</text>
@@ -353,7 +353,7 @@ const BASE_STEPS = [
       <ul>
         <li>Ada 7 bagian singkat: tentang kamu, kesehatan, tubuh, kebiasaan & gerak, pola makan, pencernaan, tidur & stres.</li>
         <li>Jawab sejujurnya, tidak ada jawaban benar atau salah. Kalau ragu, pilih yang paling mendekati.</li>
-        <li>Pertanyaan bertanda <span style="color:var(--red)">*</span> wajib diisi, sisanya boleh dikosongkan.</li>
+        <li>Pertanyaan bertanda <span style="color:#8e2f27">*</span> wajib diisi, sisanya boleh dikosongkan.</li>
       </ul>
       <p style="margin-top:10px"><b>Privasi data kesehatanmu</b></p>
       <ul>

@@ -16,14 +16,14 @@
   --dark:       #0e181d;
   --muted:      #6b7d7c;
   --white:      #ffffff;
-  --green:      #27ae60;
-  --green-bg:   #eafaf1;
-  --yellow:     #f39c12;
-  --yellow-bg:  #fef9e7;
-  --orange:     #e67e22;
-  --orange-bg:  #fdf2e9;
-  --red:        #c0392b;
-  --red-bg:     #fdedec;
+  --green:      #2F9794;
+  --green-bg:   #f1faf9;
+  --yellow:     #e0a526;
+  --yellow-bg:  #fdf6e3;
+  --orange:     #c4622d;
+  --orange-bg:  #fbeee6;
+  --red:        #9e3a32;
+  --red-bg:     #fbecea;
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:'Montserrat',sans-serif;background:var(--cream);color:var(--dark);min-height:100vh;}
@@ -202,7 +202,7 @@ body{font-family:'Montserrat',sans-serif;background:var(--cream);color:var(--dar
 .dur-btn input:checked~.dur-box .dur-skor{color:rgba(255,255,255,0.8);}
 
 /* ERROR */
-.error-box{margin:12px 36px 0;background:#fff0f0;border:1.5px solid var(--red);border-radius:8px;padding:12px 18px;font-size:12px;color:var(--red);display:none;}
+.error-box{margin:12px 36px 0;background:#fff0f0;border:1.5px solid var(--red);border-radius:8px;padding:12px 18px;font-size:12px;color:#8e2f27;display:none;}
 
 /* TOMBOL */
 .actions{margin:20px 36px 0;display:flex;gap:12px;flex-wrap:wrap;}
@@ -257,10 +257,10 @@ body.versi-stres .skor-row{grid-template-columns:1fr;}
 .cell-yellow  {background:#fef9c3;}
 .cell-orange  {background:#fde8c8;}
 .cell-red     {background:#fad7d3;}
-.cell-green.active   {background:#27ae60;}
+.cell-green.active   {background:#2F9794;}
 .cell-yellow.active  {background:#f1c40f;}
-.cell-orange.active  {background:#e67e22;}
-.cell-red.active     {background:#c0392b;}
+.cell-orange.active  {background:#c4622d;}
+.cell-red.active     {background:#9e3a32;}
 
 /* HASIL BOX */
 .hasil-box{margin:16px 28px 8px;border-radius:10px;padding:16px 20px;border:2px solid;}
@@ -523,13 +523,13 @@ const categoryConfig = {
   stress: {
     labels: ['Rendah','Sedang','Tinggi'],
     colors: ['var(--green)','var(--yellow)','var(--red)'],
-    backgrounds: ['#eafaf1','#fef9e7','#fdedec'],
+    backgrounds: ['#f1faf9','#fdf6e3','#fbecea'],
     compute: s => s <= 13 ? 0 : s <= 26 ? 1 : 2 // pembagian PSS-10 yang lazim dipakai: 0–13 / 14–26 / 27–40
   },
   tidur: {
     labels: ['Perlu Perhatian','Bisa Lebih Optimal','Restoratif'],
     colors: ['var(--red)','var(--orange)','var(--green)'],
-    backgrounds: ['#fdedec','#fdf2e9','#eafaf1'],
+    backgrounds: ['#fbecea','#fbeee6','#f1faf9'],
     compute: t => t <= 12 ? 2 : t <= 21 ? 1 : 0
   }
 };
