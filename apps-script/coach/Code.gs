@@ -236,19 +236,21 @@ function saveAiAnalysis(clientId, text) {
   return { ok: true, at: iso_(now) };
 }
 
-/* ── Tracker PR (pekerjaan rumah klien) ──────────────────────────────────────
- * Satu baris = satu kejadian. jenis:
- *   periode  kunci=periodeId            tanggal=mulai, status aktif|hapus
- *   pr       kunci=nomor PR             teks=judul, tanggal=mulai, status aktif|tutup|hapus
- *   harian   kunci=tanggal|nomor PR     status ya|sebagian|belum|izin|hapus, teks=catatan (1 kalimat)
- *   refleksi kunci=periodeId|minggu     nilai 1 (ada) / 0 (tidak), status hapus = belum ditandai
- *   bulanan  kunci=periodeId            nilai 0–30 (dinilai owner saat sesi)
- *   jeda     kunci=periodeId            tanggal=mulai jeda, nilai jumlah hari 0–14
- * Poin & estimasi pengembalian dihitung di Index.html (aturan di konstanta TPR). */
+/* ── Tracker PR (laporan harian & Pengembalian, kontrak Pasal 4-6) ───────────
+ * Satu baris = satu kejadian (log append-only); nilai terakhir per (jenis, kunci) yang berlaku.
+ * jenis (tulis):
+ *   periode  kunci=periodeId        tanggal=hari aktif ke-1 bulan program, status aktif|hapus
+ *   pr       kunci=nomor PR         teks=isi tugas, tanggal=mulai, status aktif|tutup|hapus
+ *   harian   kunci=tanggal|0        status ya (lapor lengkap tepat waktu)|hapus, teks=catatan
+ *   jeda     kunci=tanggal mulai    nilai=jumlah hari, status jeda|medis|fm|hapus
+ *   fu       kunci=tanggal          follow up terlewat karena Coach: terlewat|perpanjang|uang|hapus
+ * Jenis lama (refleksi, bulanan, poin/izin) tidak ditulis lagi; barisnya tetap terbaca dan diabaikan UI.
+ * Hitungan uang ada di Index.html (konstanta TPR_RULES). Server hanya memvalidasi tanggal & rujukan. */
 const PR_JENIS = {
-  periode: ['aktif', 'hapus'], pr: ['aktif', 'tutup', 'hapus'], harian: ['ya', 'sebagian', 'belum', 'izin', 'hapus'],
-  refleksi: ['', 'hapus'], bulanan: ['', 'hapus'], jeda: ['', 'hapus']
+  periode: ['aktif', 'hapus'], pr: ['aktif', 'tutup', 'hapus'], harian: ['ya', 'hapus'],
+  jeda: ['jeda', 'medis', 'fm', 'hapus'], fu: ['terlewat', 'perpanjang', 'uang', 'hapus']
 };
+const PR_HARI = 30, PR_JEDA_MAKS = 14, PR_TZ = 'Asia/Jakarta';
 
 function getTracker(clientId) {
   assertCoach_();
@@ -263,65 +265,150 @@ function saveTracker(clientId, e) {
   if (!PR_JENIS[jenis]) throw new Error('Jenis catatan tidak dikenal.');
   const status = String(e.status || '');
   if (PR_JENIS[jenis].indexOf(status) === -1) throw new Error('Status tidak valid.');
-  const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const hapus = status === 'hapus';
   const isPid = s => /^[a-z0-9]{4,20}$/.test(s);
-  const tanggal = String(e.tanggal || '');
-  if (tanggal && !isDate(tanggal)) throw new Error('Format tanggal tidak valid.');
-  const now = new Date();
-  const row = { submittedAt: now, clientId: "'" + clientId, nama: clean_(String(e.nama || '').slice(0, 100)), jenis: jenis };
-  let kunci = String(e.kunci || ''), periodeId = String(e.periodeId || ''), prNo = '', nilai = '';
+  let tanggal = String(e.tanggal || '');
+  if (tanggal && !prDateOk_(tanggal)) throw new Error('Tanggal tidak valid.');
+  const now = new Date(), today = prToday_();
+  const row = { submittedAt: now, clientId: "'" + clientId, nama: '', jenis: jenis };
+  let kunci = String(e.kunci || ''), periodeId = '', prNo = '', nilai = '';
   let teks = String(e.teks || '').replace(/\s+/g, ' ').trim();
 
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
+    const last = prLatest_(clientId);   // keadaan terkini di dalam lock
+    const aktif = (j, k) => !!last[j + '#' + k] && last[j + '#' + k].status !== 'hapus';
+    const periodes = Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'periode' && r.status !== 'hapus');
+    const jedaAktif = () => Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'jeda' && r.status !== 'hapus');
     if (jenis === 'periode') {
-      if (!kunci) kunci = now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
-      if (!isPid(kunci)) throw new Error('Periode tidak valid.');
-      if (status !== 'hapus' && !isDate(tanggal)) throw new Error('Tanggal mulai periode wajib diisi.');
+      if (hapus) {
+        if (!aktif('periode', kunci)) throw new Error('Bulan program tidak ditemukan.');
+        tanggal = "";
+      } else {
+        if (!prDateOk_(tanggal)) throw new Error('Tanggal mulai bulan program wajib diisi.');
+        if (kunci && !aktif('periode', kunci)) throw new Error('Bulan program tidak ditemukan.');
+        if (!kunci) kunci = now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
+        if (!isPid(kunci)) throw new Error('Bulan program tidak valid.');
+        const baru = periodes.filter(p => p.kunci !== kunci).map(p => p.tanggal).concat([tanggal]);
+        if (!prSpansOk_(baru, prOff_(jedaAktif()))) throw new Error('Bulan program beririsan dengan bulan lain. Mulai bulan baru setelah hari aktif ke-30 bulan sebelumnya.');
+      }
       periodeId = kunci; teks = '';
     } else if (jenis === 'pr') {
       if (!kunci) {
         const nos = readSheet_(PR_SHEET).filter(r => String(r.clientId) === clientId && String(r.jenis) === 'pr').map(r => parseInt(r.prNo, 10) || 0);
         kunci = String(Math.max(0, ...nos) + 1);
-      }
+      } else if (!aktif('pr', kunci)) throw new Error('PR tidak ditemukan.');
       if (!/^\d{1,4}$/.test(kunci)) throw new Error('Nomor PR tidak valid.');
-      if (!teks && status !== 'hapus') throw new Error('Isi PR wajib diisi.');
+      if (!teks && !hapus) throw new Error('Isi PR wajib diisi.');
       prNo = +kunci; teks = teks.slice(0, 300);
     } else if (jenis === 'harian') {
-      prNo = parseInt(e.prNo, 10);
-      if (!isDate(tanggal)) throw new Error('Tanggal wajib diisi.');
-      if (!(prNo >= 1 && prNo <= 9999)) throw new Error('Pilih PR.');
-      kunci = tanggal + '|' + prNo; teks = teks.slice(0, 200);
-    } else {
-      if (!isPid(periodeId)) throw new Error('Periode tidak valid.');
-      kunci = periodeId; teks = '';
-      if (jenis === 'refleksi') {
-        const w = parseInt(e.minggu, 10);
-        if (!(w >= 1 && w <= 4)) throw new Error('Jendela refleksi tidak valid.');
-        kunci = periodeId + '|' + w;
-        nilai = e.nilai ? 1 : 0;
-      } else if (jenis === 'bulanan') {
-        nilai = Number(e.nilai);
-        if (status !== 'hapus' && !(isFinite(nilai) && nilai >= 0 && nilai <= 30)) throw new Error('Poin bulanan harus 0–30.');
-      } else if (jenis === 'jeda') {
-        nilai = parseInt(e.nilai, 10) || 0;
-        if (!(nilai >= 0 && nilai <= 14)) throw new Error('Jeda maksimal 14 hari.');
-        if (nilai && !isDate(tanggal)) throw new Error('Tanggal mulai jeda wajib diisi.');
+      if (!/^\d{1,4}$/.test(String(e.prNo == null ? 0 : e.prNo))) throw new Error('Nomor PR tidak valid.');
+      prNo = +(e.prNo || 0);
+      if (!prDateOk_(tanggal)) throw new Error('Tanggal wajib diisi.');
+      if (hapus) {
+        if (!aktif('harian', tanggal + '|' + prNo)) throw new Error('Catatan tidak ditemukan.');
+      } else {
+        if (prNo !== 0) throw new Error('Laporan harian dicatat per tanggal, bukan per PR.');
+        prDayOk_(tanggal, today, periodes, jedaAktif());
       }
-      if (status === 'hapus') nilai = '';
+      kunci = tanggal + '|' + prNo; teks = teks.slice(0, 200);
+    } else if (jenis === 'fu') {
+      if (!prDateOk_(tanggal)) throw new Error('Tanggal wajib diisi.');
+      if (hapus) { if (!aktif('fu', tanggal)) throw new Error('Catatan tidak ditemukan.'); }
+      else prDayOk_(tanggal, today, periodes, jedaAktif());
+      kunci = tanggal; teks = '';
+    } else if (jenis === 'jeda') {
+      if (hapus) {
+        if (!aktif('jeda', kunci)) throw new Error('Hari jeda tidak ditemukan.');
+        tanggal = '';
+      } else {
+        if (!prDateOk_(tanggal)) throw new Error('Tanggal mulai wajib diisi.');
+        if (!/^\d{1,3}$/.test(String(e.nilai == null ? '' : e.nilai))) throw new Error('Jumlah hari tidak valid.');
+        nilai = +e.nilai;
+        if (nilai < 1) throw new Error('Jumlah hari minimal 1.');
+        if (nilai > (status === 'jeda' ? PR_JEDA_MAKS : 365)) throw new Error('Jumlah hari melebihi batas.');
+        if (!periodes.length || tanggal < periodes.map(p => p.tanggal).sort()[0]) throw new Error('Hari tidak aktif harus jatuh setelah bulan program dimulai.');
+        kunci = tanggal;
+        const lain = jedaAktif().filter(r => r.kunci !== kunci);
+        const pakai = lain.filter(r => r.status === 'jeda' || r.status === '').reduce((s, r) => s + (+r.nilai || 0), 0);
+        if (status === 'jeda' && pakai + nilai > PR_JEDA_MAKS) throw new Error('Total jeda maksimal ' + PR_JEDA_MAKS + ' hari selama program (terpakai ' + pakai + ').');
+        const dipakai = prOff_(lain);
+        for (let i = 0; i < nilai; i++) if (dipakai[prAdd_(tanggal, i)]) throw new Error('Satu tanggal hanya satu jenis: ' + prAdd_(tanggal, i) + ' sudah tercatat.');
+        const baruOff = lain.concat([{ tanggal: tanggal, nilai: nilai, status: status, kunci: kunci }]);
+        if (!prSpansOk_(periodes.map(p => p.tanggal), prOff_(baruOff))) throw new Error('Perubahan ini membuat bulan program beririsan.');
+      }
+      teks = '';
     }
     Object.assign(row, {
       kunci: "'" + kunci, periodeId: periodeId ? "'" + periodeId : '', tanggal: tanggal ? "'" + tanggal : '',
       prNo: prNo, status: status, nilai: nilai, teks: clean_(teks)
     });
     appendObject_(ss, PR_SHEET, row);
-    setClientField_(ss, clientId, 'trackerAt', now);
+    try { setClientField_(ss, clientId, 'trackerAt', now); } catch (err) { /* penanda waktu saja; baris sudah tersimpan */ }
+    SpreadsheetApp.flush();   // tuntaskan penulisan sebelum lock dilepas
   } finally {
     lock.releaseLock();
   }
   return trackerRows_(clientId);
+}
+
+/* Tanggal kalender sungguhan (31 Feb, bulan 13 ditolak) dan tahun wajar */
+function prDateOk_(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s));
+  if (!m || +m[1] < 2020 || +m[1] > 2100) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+function prAdd_(s, n) { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function prToday_() { return Utilities.formatDate(new Date(), PR_TZ, 'yyyy-MM-dd'); }
+
+/* Keadaan terkini per (jenis, kunci) untuk satu klien, termasuk baris berstatus hapus */
+function prLatest_(clientId) {
+  const last = {};
+  readSheet_(PR_SHEET).filter(r => String(r.clientId) === clientId).forEach(r => {
+    last[String(r.jenis) + '#' + String(r.kunci)] = {
+      jenis: String(r.jenis), kunci: String(r.kunci), status: String(r.status || ''),
+      tanggal: String(r.tanggal || ''), nilai: r.nilai === '' ? '' : Number(r.nilai)
+    };
+  });
+  return last;
+}
+/* Tanggal tidak aktif (jeda, jeda medis, keadaan di luar kendali): satu tanggal satu jenis, yang pertama berlaku */
+function prOff_(list) {
+  const off = {};
+  list.forEach(r => {
+    const n = Math.min(+r.nilai || 0, 400);
+    if (!r.tanggal) return;
+    for (let i = 0; i < n; i++) { const t = prAdd_(r.tanggal, i); if (!off[t]) off[t] = r.status || 'jeda'; }
+  });
+  return off;
+}
+/* Akhir bulan program = hari aktif ke-30; hari tidak aktif menggeser */
+function prEnd_(start, off) {
+  let aktif = 0, t = start;
+  for (let i = 0; i < 800; i++) {
+    t = prAdd_(start, i);
+    if (!off[t] && ++aktif === PR_HARI) return t;
+  }
+  return t;
+}
+function prSpansOk_(starts, off) {
+  const s = starts.slice().sort();
+  for (let i = 0; i < s.length; i++) {
+    if (i && s[i] === s[i - 1]) return false;
+    if (i + 1 < s.length && prEnd_(s[i], off) >= s[i + 1]) return false;
+  }
+  return true;
+}
+/* Tanggal laporan/follow up: tidak di masa depan (WIB), di dalam suatu bulan program, hari aktif */
+function prDayOk_(tgl, today, periodes, jedaList) {
+  if (tgl > today) throw new Error('Tanggal tidak boleh di masa depan.');
+  const off = prOff_(jedaList);
+  if (off[tgl]) throw new Error('Tanggal itu hari jeda / jeda medis / di luar kendali, tidak dihitung.');
+  const ok = periodes.some(p => p.tanggal <= tgl && tgl <= prEnd_(p.tanggal, off));
+  if (!ok) throw new Error('Tanggal di luar bulan program.');
 }
 
 function trackerRows_(clientId) {
