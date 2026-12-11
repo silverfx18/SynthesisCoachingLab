@@ -245,7 +245,7 @@ textarea.inp{min-height:58px;resize:vertical;line-height:1.5;}
    ════════════════════════════════════════════════════════════════════════ */
 const REFERRAL_CONTACTS = 'Isi daftar kontak rujukan kamu di sini (psikolog, psikiater, dokter umum, dokter spesialis gizi klinik) — edit konstanta REFERRAL_CONTACTS di Index.html.';
 // Alamat website assessment (GitHub Pages), dipakai untuk membuat link personal klien.
-const PUBLIC_BASE_URL = 'https://silverfx18.github.io/SynthesisCoachingLab/';
+const PUBLIC_BASE_URL = 'https:\/\/silverfx18.github.io/SynthesisCoachingLab/';
 // Batas body fat (%) untuk estimasi berat badan maksimal.
 // BF_TARGET = target yang biasa dipakai coach di laporan (bukan dari satu jurnal tertentu, boleh diubah).
 // BF_OBESITAS = definisi obesitas berbasis %BF yang lazim dipakai di penelitian (lihat BF_REFS).
@@ -254,12 +254,12 @@ const RK_QUOTE = 'You are what you digest. Diet itu bukan dengan makan sedikit. 
 const BF_TARGET = { L: 20, P: 28 };
 const BF_OBESITAS = { L: 25, P: 35 };
 const BF_REFS = [
-  ['Gallagher D, dkk. Healthy percentage body fat ranges: an approach for developing guidelines based on body mass index. Am J Clin Nutr. 2000;72(3):694–701.', 'https://doi.org/10.1093/ajcn/72.3.694'],
-  ['Deurenberg P, Deurenberg-Yap M, Guricci S. Asians are different from Caucasians and from each other in their body mass index/body fat per cent relationship. Obes Rev. 2002;3(3):141–6. (Orang Asia, termasuk Indonesia, rata-rata punya %BF 3–5 poin lebih tinggi pada BMI yang sama.)', 'https://doi.org/10.1046/j.1467-789x.2002.00065.x'],
-  ['Pongchaiyakul C, dkk. Association between waist circumference and percentage body fat among rural Thais. J Med Assoc Thai. 2006;89(10):1592–600. (Obesitas: %BF ≥25 pria, ≥35 wanita; DXA.)', 'https://pubmed.ncbi.nlm.nih.gov/17128832/'],
-  ['Fielding RA, dkk. Characterizing sarcopenia and sarcopenic obesity in patients aged 65 years and over (SARA-OBS). BMC Geriatr. 2025;25:590. (Obesitas: %BF >25 pria, >35 wanita.)', 'https://doi.org/10.1186/s12877-025-05895-9']
+  ['Gallagher D, dkk. Healthy percentage body fat ranges: an approach for developing guidelines based on body mass index. Am J Clin Nutr. 2000;72(3):694–701.', 'https:\/\/doi.org/10.1093/ajcn/72.3.694'],
+  ['Deurenberg P, Deurenberg-Yap M, Guricci S. Asians are different from Caucasians and from each other in their body mass index/body fat per cent relationship. Obes Rev. 2002;3(3):141–6. (Orang Asia, termasuk Indonesia, rata-rata punya %BF 3–5 poin lebih tinggi pada BMI yang sama.)', 'https:\/\/doi.org/10.1046/j.1467-789x.2002.00065.x'],
+  ['Pongchaiyakul C, dkk. Association between waist circumference and percentage body fat among rural Thais. J Med Assoc Thai. 2006;89(10):1592–600. (Obesitas: %BF ≥25 pria, ≥35 wanita; DXA.)', 'https:\/\/pubmed.ncbi.nlm.nih.gov/17128832/'],
+  ['Fielding RA, dkk. Characterizing sarcopenia and sarcopenic obesity in patients aged 65 years and over (SARA-OBS). BMC Geriatr. 2025;25:590. (Obesitas: %BF >25 pria, >35 wanita.)', 'https:\/\/doi.org/10.1186/s12877-025-05895-9']
 ];
-const bfRefsHtml = () => `<div class="stat-s" style="margin-top:8px;line-height:1.6"><b>Referensi batas body fat:</b><ol style="margin:4px 0 0 18px">${BF_REFS.map(([t, u]) => `<li>${esc(t)} <a href="${u}" target="_blank" rel="noopener">${esc(u.replace('https://', ''))}</a></li>`).join('')}</ol></div>`;
+const bfRefsHtml = () => `<div class="stat-s" style="margin-top:8px;line-height:1.6"><b>Referensi batas body fat:</b><ol style="margin:4px 0 0 18px">${BF_REFS.map(([t, u]) => `<li>${esc(t)} <a href="${u}" target="_blank" rel="noopener">${esc(u.slice(8))}</a></li>`).join('')}</ol></div>`;
 
 /* ════════════════════════════════════════════════════════════════════════
    UTIL
@@ -491,7 +491,7 @@ function renderMain() {
   const sub = [d.usia ? `${d.usia} tahun` : '', d.jk, d.pekerjaan, d.domisili].filter(Boolean).map(esc).join(' · ');
   $('main').innerHTML = `
     <div class="head-name">${esc(clientName())}</div>
-    <div class="head-sub">${sub ? sub + '<br>' : ''}<a href="https://wa.me/${esc(CUR)}" target="_blank" rel="noopener">WhatsApp +${esc(CUR)}</a></div>
+    <div class="head-sub">${sub ? sub + '<br>' : ''}<a href="https:\/\/wa.me/${esc(CUR)}" target="_blank" rel="noopener">WhatsApp +${esc(CUR)}</a></div>
     <div class="toolbar no-print">
       <button class="btn btn-p" id="btnClaude">🤖 Salin untuk Claude</button>
       <button class="btn btn-o" id="btnLinks">🔗 Link untuk klien</button>
@@ -680,7 +680,7 @@ function toolsFullHtml() {
       <table class="tbl">${row('Stres (PSS-10)', `${esc(st.skorStress)}/40 · ${lvChip('stres', kat)}${beda}`)}${gabung ? row('Kualitas tidur (skala Stress-Tidur)', `${esc(st.skorTidur)}/35 · ${lvChip('tidur', ST_TIDUR[ti])}`) : ''}${row('Acara', esc(st.event))}</table>
       ${gabung ? petaHtml(ti, si, ST_TIDUR.map(x => statusOf('tidur', x).label), 'Baris: kualitas tidur (skala Stress-Tidur) · Kolom: tingkat stres') : ''}
       ${list('Kendala stres dominan', kend(st.kendalaStress))}${gabung ? list('Kendala tidur dominan', kend(st.kendalaTidur)) : ''}
-      <div class="stat-s" style="margin-top:6px">Kategori stres: 0–13 / 14–26 / 27–40, pembagian yang lazim dipakai di penelitian (skala asli Cohen dkk. 1983 tidak menetapkan cutoff), mis. Rajpoot dkk. 2025, <a href="https://doi.org/10.7759/cureus.83358" target="_blank" rel="noopener">doi:10.7759/cureus.83358</a>.</div></div>`);
+      <div class="stat-s" style="margin-top:6px">Kategori stres: 0–13 / 14–26 / 27–40, pembagian yang lazim dipakai di penelitian (skala asli Cohen dkk. 1983 tidak menetapkan cutoff), mis. Rajpoot dkk. 2025, <a href="https:\/\/doi.org/10.7759/cureus.83358" target="_blank" rel="noopener">doi:10.7759/cureus.83358</a>.</div></div>`);
     if (p) {
       // Sumbu tidur dari PSQI: ≤5 → baris "Restoratif", 6–10 → "Bisa Lebih Optimal", >10 → "Perlu Perhatian"
       const total = num(p.skorTotal), pi = total <= 5 ? 2 : total <= 10 ? 1 : 0, q = ST_MATRIX[pi][si];
@@ -1452,7 +1452,7 @@ function targetCardHtml() {
     ${t.vital.length ? `<div class="q-l" style="margin-top:12px">Vital & kekuatan</div>${targetRowsHtml(t.vital, 'Acuan')}` : ''}
     <div class="q-l" style="margin-top:14px">Kalkulator</div>${calcHtml(t)}
     <div style="margin-top:8px"><button class="btn btn-o" id="btnTgCopy">📋 Salin ringkasan target</button></div>
-    <div class="stat-s" style="margin-top:8px;line-height:1.6"><b>Acuan:</b> BMI & lingkar pinggang Asia (WHO/IDF); rasio pinggang–tinggi 0,5; hand grip: persentil pan-Asia per usia & JK, Grgic dkk. 2026, <a href="https://doi.org/10.1002/jcsm.70216" target="_blank" rel="noopener">doi:10.1002/jcsm.70216</a> (P20 sebagai batas bawah, seperti Chen dkk. 2025, <a href="https://doi.org/10.1002/jcsm.13731" target="_blank" rel="noopener">doi:10.1002/jcsm.13731</a>); sarkopenia AWGS 2019, <a href="https://doi.org/10.1016/j.jamda.2019.12.012" target="_blank" rel="noopener">doi:10.1016/j.jamda.2019.12.012</a>. Data Asia Tenggara cenderung sedikit di bawah rata-rata pan-Asia.</div>
+    <div class="stat-s" style="margin-top:8px;line-height:1.6"><b>Acuan:</b> BMI & lingkar pinggang Asia (WHO/IDF); rasio pinggang–tinggi 0,5; hand grip: persentil pan-Asia per usia & JK, Grgic dkk. 2026, <a href="https:\/\/doi.org/10.1002/jcsm.70216" target="_blank" rel="noopener">doi:10.1002/jcsm.70216</a> (P20 sebagai batas bawah, seperti Chen dkk. 2025, <a href="https:\/\/doi.org/10.1002/jcsm.13731" target="_blank" rel="noopener">doi:10.1002/jcsm.13731</a>); sarkopenia AWGS 2019, <a href="https:\/\/doi.org/10.1016/j.jamda.2019.12.012" target="_blank" rel="noopener">doi:10.1016/j.jamda.2019.12.012</a>. Data Asia Tenggara cenderung sedikit di bawah rata-rata pan-Asia.</div>
   </div>`;
 }
 function bindTargetCard() {
