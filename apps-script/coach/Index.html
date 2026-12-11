@@ -205,6 +205,36 @@ textarea.inp{min-height:58px;resize:vertical;line-height:1.5;}
 .tbl th{text-align:left;font-size:9px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);padding:6px 8px;border-bottom:1.5px solid var(--cream2);}
 .tbl td{padding:6px 8px;border-bottom:1px solid var(--cream2);vertical-align:top;}
 .tbl td:first-child{color:var(--muted);width:38%;}
+/* TRACKER PR */
+.tpr-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:8px;}
+.tpr-row .inp{width:auto;min-width:150px;}
+.tpr-row>div[style*="flex:1"] .inp{width:100%;}
+.tpr-pr{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--cream2);}
+.tpr-pr .inp{flex:1;min-width:200px;}
+.tpr-pr.tutup b,.tpr-pr.tutup .inp{color:var(--muted);}
+.tpr-tag{font-size:9.5px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--green-bg);color:var(--teal-dark);}
+.tpr-pr.tutup .tpr-tag{background:var(--cream2);color:var(--muted);}
+.tpr-cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:5px;}
+.tpr-d{font-family:inherit;border:1.5px solid var(--cream2);border-radius:7px;background:#fff;padding:5px 4px;text-align:center;line-height:1.25;color:var(--dark);cursor:pointer;}
+.tpr-d small{display:block;font-size:8.5px;font-weight:700;color:var(--muted);letter-spacing:.5px;}
+.tpr-d b{display:block;font-size:10px;font-weight:700;}
+.tpr-d span{display:block;font-size:13px;font-weight:800;}
+.tpr-d.s-ya{background:var(--teal-btn);border-color:var(--teal-btn);color:#fff;}
+.tpr-d.s-ya small{color:#e6f4f3;}
+.tpr-d.s-sebagian{background:var(--yellow-bg);border-color:var(--yellow);}
+.tpr-d.s-belum{background:var(--red-bg);border-color:var(--red);}
+.tpr-d.s-izin{background:var(--cream);border-color:var(--muted);}
+.tpr-d.lebih{background:repeating-linear-gradient(135deg,var(--cream),var(--cream) 4px,var(--cream2) 4px,var(--cream2) 8px);}
+.tpr-d.kosong{border-style:dashed;}
+.tpr-d.nanti{opacity:.45;cursor:default;}
+.tpr-d.jeda{background:var(--cream2);color:var(--muted);cursor:default;}
+.tpr-d.pilih{outline:2.5px solid var(--dark);outline-offset:1px;}
+.tpr-opt{font-family:inherit;border:1.5px solid var(--cream2);background:var(--cream);border-radius:18px;padding:5px 12px;font-size:11.5px;cursor:pointer;color:var(--dark);}
+.tpr-opt.on{background:var(--teal-btn);border-color:var(--teal);color:#fff;font-weight:600;}
+.tpr-w td{vertical-align:middle;}
+.tpr-w td:first-child{width:45%;}
+.tpr-h td:first-child{width:auto;white-space:nowrap;}
+.tpr-h td:last-child{width:50px;}
 @media(max-width:800px){
   .linkrow{grid-template-columns:1fr;}
   .layout{grid-template-columns:1fr;}
@@ -474,6 +504,7 @@ async function openClient(id) {
     CD = await api('getClientData', id);
     DIRTY = false;
     RK = null;
+    TPR = null;
     initSessionState();
     renderMain();
   } catch (e) { $('main').innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
@@ -497,7 +528,7 @@ function renderMain() {
       <button class="btn btn-o" id="btnLinks">🔗 Link untuk klien</button>
     </div>
     <div class="tabs no-print">
-      ${[['ringkasan', 'Ringkasan'], ['antro', 'Antropometri'], ['sesi', 'Form Sesi'], ['ba', 'Before–After'], ['rk', 'Report Klien'], ['report', 'Report Internal']].map(([k, l]) => `<button class="tab ${TAB === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}
+      ${[['ringkasan', 'Ringkasan'], ['antro', 'Antropometri'], ['sesi', 'Form Sesi'], ['ba', 'Before–After'], ['rk', 'Report Klien'], ['pr', 'Tracker PR'], ['report', 'Report Internal']].map(([k, l]) => `<button class="tab ${TAB === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}
     </div>
     <div id="tabBody"></div>`;
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { TAB = b.dataset.tab; renderMain(); }));
@@ -509,6 +540,7 @@ function renderMain() {
   else if (TAB === 'sesi') renderSesi();
   else if (TAB === 'ba') renderBA();
   else if (TAB === 'rk') renderRK();
+  else if (TAB === 'pr') renderTPR();
   else renderReport();
 }
 
@@ -1840,6 +1872,327 @@ function reportBody(d) {
   return `<table class="tbl"><tr><th></th><th>Mandiri (intake)</th><th>Coach ${f ? fmtDate(f.tanggalUkur) : ''}</th>${l ? `<th>Coach ${fmtDate(l.tanggalUkur)}</th>` : ''}</tr>
     ${rows.map(([k, lbl, ik, dd]) => `<tr><td>${lbl}</td><td>${v(d, ik || k, dd)}</td><td>${v(f, k, dd)}</td>${l ? `<td>${v(l, k, dd)}</td>` : ''}</tr>`).join('')}</table>
     ${ml.length > 1 ? `<div style="margin-top:10px">${chartsHtml(ml)}</div>` : ''}`;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   TRACKER PR (pekerjaan rumah klien)
+   Data: sheet TrackerPR (append-only, nilai terakhir per jenis+kunci berlaku).
+   Hanya dicatat coach; tidak ada yang dikirim ke klien dari sini.
+   ════════════════════════════════════════════════════════════════════════ */
+/* Aturan poin. Ubah di sini bila owner mengubah aturan. */
+const TPR_RULES = {
+  HARI: 30,                       /* hari kalender aktif per periode */
+  BIAYA: 3999000,                 /* biaya program per periode (Rp) */
+  PERSEN_KEMBALI: 0.6,            /* pengembalian = biaya x 60% x poin / 100 */
+  POIN_STATUS: { ya: 1, sebagian: 1, izin: 1, belum: 0 },  /* poin per hari, 1 hari = 1 poin berapa pun jumlah PR */
+  IZIN_KUOTA: 4,                  /* izin ke-5 dst = 0 poin */
+  JEDA_MAKS: 14,                  /* jeda maks. 14 hari; hari jeda tidak dihitung, akhir periode mundur */
+  JEDA_POTONG_IZIN: false,        /* keputusan owner: jeda terpisah dari kuota izin */
+  MINGGU: [[1, 7], [8, 14], [15, 21], [22, 30]],  /* jendela refleksi (hari aktif ke-) */
+  POIN_MINGGU: 10,
+  POIN_BULANAN_MAKS: 30
+};
+const TPR_STATUS = [['ya', 'Ya', '✓'], ['sebagian', 'Sebagian', '◐'], ['belum', 'Belum', '✗'], ['izin', 'Izin', 'I']];
+const TPR_RANK = { ya: 4, sebagian: 3, izin: 2, belum: 1 };
+let TPR = null;
+
+const tprToday = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const tprDay = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const tprD = s => s ? fmtDate(s + 'T00:00:00') : '–';
+const tprShort = s => { const d = new Date(s + 'T00:00:00'); return isNaN(d) ? esc(s) : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }); };
+const rupiah = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+
+/* Baris log → keadaan terakhir */
+function tprState(rows) {
+  const last = {};
+  (rows || []).forEach(r => { last[r.jenis + '#' + r.kunci] = r; });
+  const pick = j => Object.keys(last).filter(k => k.indexOf(j + '#') === 0).map(k => last[k]).filter(r => r.status !== 'hapus');
+  const by = j => { const o = {}; pick(j).forEach(r => { o[r.kunci] = r; }); return o; };
+  return {
+    periode: pick('periode').sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.at.localeCompare(b.at)),
+    pr: pick('pr').sort((a, b) => a.prNo - b.prNo),
+    harian: pick('harian').sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.prNo - b.prNo),
+    refleksi: by('refleksi'), bulanan: by('bulanan'), jeda: by('jeda')
+  };
+}
+
+/* Poin satu periode. Hari aktif ke-1..30 dihitung dari tanggal mulai, hari jeda dilewati. */
+function tprCalc(st, p, R) {
+  R = R || TPR_RULES;
+  const j = st.jeda[p.kunci];
+  const jedaN = j && j.nilai ? Math.min(+j.nilai, R.JEDA_MAKS) : 0;
+  const jedaSet = {};
+  for (let i = 0; i < jedaN; i++) jedaSet[tprDay(j.tanggal, i)] = 1;
+  const perTgl = {};
+  st.harian.forEach(h => { (perTgl[h.tanggal] = perTgl[h.tanggal] || []).push(h); });
+  const days = [];
+  let aktif = 0, jedaDipakai = 0;
+  for (let c = 0; aktif < R.HARI; c++) {
+    const tgl = tprDay(p.tanggal, c);
+    if (jedaSet[tgl]) { days.push({ tgl: tgl, jeda: true }); jedaDipakai++; continue; }
+    aktif++;
+    const list = perTgl[tgl] || [];
+    const best = list.reduce((b, h) => (TPR_RANK[h.status] || 0) > (TPR_RANK[b] || 0) ? h.status : b, '');
+    days.push({ tgl: tgl, idx: aktif, status: best, list: list });
+  }
+  const kuota = Math.max(0, R.IZIN_KUOTA - (R.JEDA_POTONG_IZIN ? jedaDipakai : 0));
+  let izinPakai = 0, izinLebih = 0, harian = 0, tercatat = 0;
+  days.filter(d => !d.jeda).forEach(d => {
+    if (!d.status) { d.poin = 0; return; }
+    tercatat++;
+    if (d.status === 'izin') {
+      if (izinPakai < kuota) { izinPakai++; d.poin = R.POIN_STATUS.izin || 0; }
+      else { izinLebih++; d.poin = 0; d.lebih = true; }
+    } else d.poin = R.POIN_STATUS[d.status] || 0;
+    harian += d.poin;
+  });
+  harian = Math.min(R.HARI, harian);
+  const aktifDays = days.filter(d => !d.jeda);
+  const minggu = R.MINGGU.map(([a, b], i) => {
+    const r = st.refleksi[p.kunci + '|' + (i + 1)];
+    const ada = r ? (r.nilai === 1 ? true : r.nilai === 0 ? false : null) : null;
+    return { no: i + 1, a: a, b: b, dari: aktifDays[a - 1].tgl, sampai: aktifDays[b - 1].tgl, ada: ada, poin: ada ? R.POIN_MINGGU : 0 };
+  });
+  const mingguan = minggu.reduce((s, w) => s + w.poin, 0);
+  const bl = st.bulanan[p.kunci];
+  const bulananAda = !!bl && bl.nilai !== '' && bl.nilai != null && isFinite(bl.nilai);
+  const bulanan = bulananAda ? Math.max(0, Math.min(R.POIN_BULANAN_MAKS, +bl.nilai)) : 0;
+  const total = harian + mingguan + bulanan;
+  return {
+    days: days, akhir: days[days.length - 1].tgl, jedaN: jedaDipakai, jeda: j || null, kuota: kuota, izinPakai: izinPakai, izinLebih: izinLebih,
+    tercatat: tercatat, harian: harian, minggu: minggu, mingguan: mingguan, bulanan: bulanan, bulananAda: bulananAda,
+    total: total, kembali: R.BIAYA * R.PERSEN_KEMBALI * total / 100
+  };
+}
+
+function renderTPR() {
+  if (!TPR || TPR.cid !== CUR) TPR = { cid: CUR, rows: null, pid: '', f: { tanggal: tprToday(), prNo: '', status: '', teks: '' }, msg: '' };
+  const tb = $('tabBody');
+  if (!TPR.rows) {
+    tb.innerHTML = '<div class="none-text">Memuat Tracker PR…</div>';
+    const cid = CUR;
+    api('getTracker', cid).then(r => {
+      if (!TPR || TPR.cid !== cid) return;
+      TPR.rows = r || [];
+      if (TAB === 'pr' && CUR === cid) renderTPR();
+    }).catch(e => { if (TAB === 'pr' && CUR === cid) $('tabBody').innerHTML = `<div class="err">${esc(e.message || e)}</div>`; });
+    return;
+  }
+  const st = tprState(TPR.rows), today = tprToday(), f = TPR.f;
+  let p = st.periode.find(x => x.kunci === TPR.pid);
+  if (!p && st.periode.length) {
+    p = st.periode.slice().reverse().find(x => x.tanggal <= today && tprCalc(st, x).akhir >= today) || st.periode[st.periode.length - 1];
+  }
+  TPR.pid = p ? p.kunci : '';
+  const c = p ? tprCalc(st, p) : null;
+  const prAktif = st.pr.filter(x => x.status === 'aktif'), prTutup = st.pr.filter(x => x.status === 'tutup');
+  if (!f.prNo && prAktif.length) f.prNo = String(prAktif[0].prNo);
+  const rep = CD.reports && CD.reports[0] && CD.reports[0].state;
+  const langkah = rep && rep.langkah ? String(rep.langkah) : '';
+  const stLabel = s => (TPR_STATUS.find(x => x[0] === s) || ['', s || '–'])[1];
+
+  const periodeCard = `<div class="card"><div class="card-title">Periode Program</div>
+    ${st.periode.length ? `<div class="rk-bar"><select class="inp" data-tf="pid" style="width:auto">${st.periode.map((x, i) => {
+      const cx = tprCalc(st, x);
+      return `<option value="${esc(x.kunci)}" ${x.kunci === TPR.pid ? 'selected' : ''}>Periode ${i + 1} · ${esc(tprD(x.tanggal))} – ${esc(tprD(cx.akhir))}</option>`;
+    }).join('')}</select>
+      <button type="button" class="xbtn" data-act="hapusPeriode">hapus periode ini</button></div>
+      <p class="stat-s">${TPR_RULES.HARI} hari kalender sejak tanggal mulai${c.jedaN ? `, ditambah jeda ${c.jedaN} hari` : ''}. Berakhir ${esc(tprD(c.akhir))}.</p>` : '<p class="none-text" style="margin-bottom:10px">Belum ada periode. Isi tanggal mulai program.</p>'}
+    <div class="tpr-row">
+      <div><div class="stat-l">Mulai periode baru</div><input class="inp" type="date" data-tf="mulaiBaru" value="${esc(f.mulaiBaru || '')}"></div>
+      <button type="button" class="btn btn-o" data-act="periodeBaru">+ Periode</button>
+    </div>
+    ${p ? `<div class="tpr-row">
+      <div><div class="stat-l">Jeda mulai</div><input class="inp" type="date" data-tf="jedaTgl" value="${esc(f.jedaTgl != null ? f.jedaTgl : (c.jeda && c.jeda.tanggal) || '')}" min="${esc(p.tanggal)}"></div>
+      <div><div class="stat-l">Lama jeda (hari, maks. ${TPR_RULES.JEDA_MAKS})</div><input class="inp" type="number" min="0" max="${TPR_RULES.JEDA_MAKS}" data-tf="jedaN" value="${esc(f.jedaN != null ? f.jedaN : (c.jeda && c.jeda.nilai) || '')}"></div>
+      <button type="button" class="btn btn-o" data-act="simpanJeda">Simpan jeda</button>
+    </div>
+    <p class="stat-s">Hari jeda tidak dihitung dan akhir periode mundur. ${TPR_RULES.JEDA_POTONG_IZIN ? 'Setiap hari jeda mengurangi kuota izin.' : ''} Isi 0 untuk menghapus jeda.</p>` : ''}
+  </div>`;
+
+  const poinCard = c ? `<div class="card"><div class="card-title">Ringkasan Poin · Estimasi</div>
+    <div class="grid">
+      ${stat('Harian', c.harian, '/ ' + TPR_RULES.HARI, `${c.tercatat} hari tercatat · izin ${c.izinPakai}/${c.kuota}${c.izinLebih ? ` · ${c.izinLebih} izin di luar kuota (0 poin)` : ''}`)}
+      ${stat('Mingguan', c.mingguan, '/ ' + TPR_RULES.MINGGU.length * TPR_RULES.POIN_MINGGU, `${c.minggu.filter(w => w.ada).length} dari ${c.minggu.length} refleksi ada`)}
+      ${stat('Bulanan', c.bulanan, '/ ' + TPR_RULES.POIN_BULANAN_MAKS, c.bulananAda ? 'dinilai owner' : 'belum dinilai')}
+      ${stat('Total poin', c.total, '/ 100', '')}
+      ${stat('Estimasi pengembalian', rupiah(c.kembali), '', `${rupiah(TPR_RULES.BIAYA)} × ${Math.round(TPR_RULES.PERSEN_KEMBALI * 100)}% × ${c.total}/100`)}
+    </div>
+    <div class="tpr-row" style="margin-top:12px">
+      <div><div class="stat-l">Poin PR bulanan (0–${TPR_RULES.POIN_BULANAN_MAKS}, dinilai owner saat sesi)</div><input class="inp" type="number" min="0" max="${TPR_RULES.POIN_BULANAN_MAKS}" step="1" data-tf="bulanan" value="${esc(f.bulanan != null ? f.bulanan : c.bulananAda ? c.bulanan : '')}"></div>
+      <button type="button" class="btn btn-o" data-act="simpanBulanan">Simpan</button>
+    </div>
+    <p class="stat-s">Angka ini estimasi untuk owner. Pengembalian disetujui owner; tidak ada yang dikirim ke klien dari Console.</p>
+  </div>` : '';
+
+  const prRow = x => `<div class="tpr-pr ${x.status === 'tutup' ? 'tutup' : ''}">
+      <b>PR#${esc(x.prNo)}</b>
+      <input class="inp" data-prjudul="${esc(x.prNo)}" value="${esc(x.teks)}" maxlength="300">
+      <span class="tpr-tag">${x.status === 'tutup' ? 'ditutup' : 'aktif'}</span>
+      <button type="button" class="xbtn" data-act="ubahPr" data-pr="${esc(x.prNo)}">simpan</button>
+      <button type="button" class="xbtn" data-act="${x.status === 'tutup' ? 'bukaPr' : 'tutupPr'}" data-pr="${esc(x.prNo)}">${x.status === 'tutup' ? 'aktifkan' : 'tutup'}</button>
+      <button type="button" class="xbtn" data-act="hapusPr" data-pr="${esc(x.prNo)}">hapus</button>
+    </div>`;
+  const prCard = `<div class="card"><div class="card-title">Daftar PR</div>
+    ${langkah ? `<div class="q-h" style="white-space:pre-wrap"><b>Langkah Praktis Awal (Report ${esc(tprD(rep.tanggalReport))}):</b> ${esc(langkah)}</div>` : '<p class="stat-s" style="margin-bottom:8px">PR awal diisi di field "Langkah Praktis Awal" pada Report Klien.</p>'}
+    ${prAktif.length ? prAktif.map(prRow).join('') : '<p class="none-text">Belum ada PR aktif.</p>'}
+    ${prTutup.length ? `<details style="margin-top:8px"><summary>PR ditutup (${prTutup.length})</summary><div class="ans">${prTutup.map(prRow).join('')}</div></details>` : ''}
+    <div class="tpr-row" style="margin-top:10px">
+      <div style="flex:1;min-width:220px"><div class="stat-l">PR baru</div><input class="inp" data-tf="prBaru" maxlength="300" value="${esc(f.prBaru || '')}" placeholder="mis. jalan kaki 20 menit setelah makan malam"></div>
+      <button type="button" class="btn btn-o" data-act="tambahPr">+ Tambah PR</button>
+    </div>
+  </div>`;
+
+  const pilihanPr = st.pr.map(x => `<option value="${esc(x.prNo)}" ${String(x.prNo) === String(f.prNo) ? 'selected' : ''}>PR#${esc(x.prNo)}${x.status === 'tutup' ? ' (ditutup)' : ''} · ${esc(String(x.teks).slice(0, 60))}</option>`).join('');
+  const padaTgl = st.harian.filter(h => h.tanggal === f.tanggal);
+  const catatCard = `<div class="card"><div class="card-title">Catat Harian</div>
+    ${st.pr.length ? `<div class="tpr-row">
+      <div><div class="stat-l">Tanggal</div><input class="inp" type="date" data-tf="tanggal" max="${esc(today)}" value="${esc(f.tanggal)}"></div>
+      <div style="flex:1;min-width:200px"><div class="stat-l">PR</div><select class="inp" data-tf="prNo">${pilihanPr}</select></div>
+    </div>
+    <div class="stat-l" style="margin-top:10px">Status</div>
+    <div class="chips">${TPR_STATUS.map(([k, l, ic]) => `<label class="chip"><input type="radio" name="tprStatus" value="${k}" data-tf="status" ${f.status === k ? 'checked' : ''}><span>${ic} ${l}</span></label>`).join('')}</div>
+    <div style="margin-top:10px"><div class="stat-l">Catatan (maks. 1 kalimat)</div><input class="inp" data-tf="teks" maxlength="200" value="${esc(f.teks || '')}"></div>
+    <div style="margin-top:10px"><button type="button" class="btn btn-p" data-act="simpanHarian">💾 Simpan catatan</button> <span class="stat-s" id="tprMsg">${esc(TPR.msg || '')}</span></div>
+    ${padaTgl.length ? `<p class="stat-s" style="margin-top:8px">Sudah tercatat ${esc(tprD(f.tanggal))}: ${padaTgl.map(h => `PR#${esc(h.prNo)} ${esc(stLabel(h.status))}`).join(' · ')}. Simpan lagi untuk PR yang sama = mengganti.</p>` : ''}` : '<p class="none-text">Tambahkan PR dulu sebelum mencatat.</p>'}
+  </div>`;
+
+  const calCard = c ? `<div class="card"><div class="card-title">Kalender Periode</div>
+    <div class="tpr-cal">${c.days.map(d => d.jeda
+      ? `<div class="tpr-d jeda" title="Jeda"><small>jeda</small><b>${tprShort(d.tgl)}</b><span>–</span></div>`
+      : `<button type="button" class="tpr-d ${d.status ? 's-' + d.status : d.tgl > today ? 'nanti' : 'kosong'}${d.lebih ? ' lebih' : ''}${d.tgl === f.tanggal ? ' pilih' : ''}" data-act="pilihTgl" data-tgl="${esc(d.tgl)}" ${d.tgl > today ? 'disabled' : ''} title="${esc(d.list.map(h => 'PR#' + h.prNo + ' ' + stLabel(h.status) + (h.teks ? ': ' + h.teks : '')).join(' | '))}">
+          <small>H${d.idx}</small><b>${tprShort(d.tgl)}</b><span>${d.status ? (TPR_STATUS.find(x => x[0] === d.status) || [])[2] : '·'}</span></button>`).join('')}</div>
+    <p class="stat-s" style="margin:6px 0 12px">✓ ya · ◐ sebagian · ✗ belum · I izin (bergaris = di luar kuota, 0 poin) · klik hari untuk mengisi tanggal di form.</p>
+    <table class="tbl tpr-w">${c.minggu.map(w => `<tr><td>Refleksi ${w.no} · H${w.a}–H${w.b}<br><small>${esc(tprD(w.dari))} – ${esc(tprD(w.sampai))}</small></td>
+      <td><div class="chips">${[[true, 'Ada'], [false, 'Tidak']].map(([v, l]) => `<button type="button" class="tpr-opt ${w.ada === v ? 'on' : ''}" data-act="refleksi" data-w="${w.no}" data-v="${v ? 1 : 0}">${l}</button>`).join('')}
+      ${w.ada !== null ? `<button type="button" class="xbtn" data-act="refleksiHapus" data-w="${w.no}">kosongkan</button>` : ''}</div></td>
+      <td style="width:70px;text-align:right">${w.poin} poin</td></tr>`).join('')}</table>
+  </div>` : '';
+
+  const riwayat = st.harian.slice().reverse().slice(0, 90);
+  const riwayatCard = `<div class="card"><div class="card-title">Riwayat Catatan (${st.harian.length})</div>
+    ${riwayat.length ? `<div style="overflow-x:auto"><table class="tbl tpr-h"><tr><th>Tanggal</th><th>PR</th><th>Status</th><th>Catatan</th><th></th></tr>
+      ${riwayat.map(h => `<tr><td>${esc(tprD(h.tanggal))}</td><td>PR#${esc(h.prNo)}</td><td>${esc(stLabel(h.status))}</td><td>${esc(h.teks)}</td>
+        <td><button type="button" class="xbtn" data-act="hapusHarian" data-tgl="${esc(h.tanggal)}" data-pr="${esc(h.prNo)}">hapus</button></td></tr>`).join('')}</table></div>` : '<p class="none-text">Belum ada catatan.</p>'}
+  </div>`;
+
+  tb.innerHTML = periodeCard + poinCard + prCard + catatCard + calCard + riwayatCard;
+  if (!tb._tpr) {
+    tb._tpr = 1;
+    tb.addEventListener('input', tprInput);
+    tb.addEventListener('change', tprInput);
+    tb.addEventListener('click', tprClick);
+  }
+}
+
+function tprInput(e) {
+  if (TAB !== 'pr' || !TPR) return;
+  const k = e.target.dataset && e.target.dataset.tf;
+  if (!k) return;
+  if (k === 'pid') { if (e.type === 'change') { TPR.pid = e.target.value; ['jedaTgl', 'jedaN', 'bulanan'].forEach(x => { delete TPR.f[x]; }); renderTPR(); } return; }
+  TPR.f[k] = e.target.value;
+  if (k === 'tanggal' && e.type === 'change') renderTPR();
+}
+
+async function tprSave(entry) {
+  const cid = CUR;
+  entry.nama = clientName();
+  TPR.msg = 'Menyimpan…';
+  const m = $('tprMsg'); if (m) m.textContent = TPR.msg;
+  document.querySelectorAll('#tabBody [data-act]').forEach(b => { b.disabled = true; });
+  try {
+    const rows = await api('saveTracker', cid, entry);
+    if (!TPR || TPR.cid !== cid) return true;
+    TPR.rows = rows || [];
+    TPR.msg = 'Tersimpan.';
+    return true;
+  } catch (e) {
+    if (TPR && TPR.cid === cid) { TPR.msg = ''; alert('Gagal menyimpan: ' + (e.message || e)); }
+    return false;
+  } finally {
+    if (TAB === 'pr' && CUR === cid) renderTPR();
+  }
+}
+
+async function tprClick(e) {
+  if (TAB !== 'pr' || !TPR) return;
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const f = TPR.f, pid = TPR.pid, act = b.dataset.act, pr = b.dataset.pr;
+  const st = tprState(TPR.rows), cur = st.pr.find(x => String(x.prNo) === String(pr));
+  if (act === 'pilihTgl') { f.tanggal = b.dataset.tgl; TPR.msg = ''; renderTPR(); return; }
+  if (act === 'periodeBaru') {
+    if (!f.mulaiBaru) { alert('Isi tanggal mulai periode.'); return; }
+    if (await tprSave({ jenis: 'periode', status: 'aktif', tanggal: f.mulaiBaru })) {
+      const np = tprState(TPR.rows).periode.filter(x => x.tanggal === f.mulaiBaru).pop();
+      if (np) TPR.pid = np.kunci;
+      delete f.mulaiBaru; ['jedaTgl', 'jedaN', 'bulanan'].forEach(x => { delete f[x]; });
+      renderTPR();
+    }
+    return;
+  }
+  if (act === 'hapusPeriode') {
+    if (!pid || !confirm('Hapus periode ini? Catatan harian tetap tersimpan.')) return;
+    if (await tprSave({ jenis: 'periode', kunci: pid, status: 'hapus' })) { TPR.pid = ''; renderTPR(); }
+    return;
+  }
+  if (act === 'simpanJeda') {
+    const n = parseInt(f.jedaN != null ? f.jedaN : '', 10) || 0;
+    const tgl = f.jedaTgl != null ? f.jedaTgl : '';
+    if (n < 0 || n > TPR_RULES.JEDA_MAKS) { alert('Jeda 0–' + TPR_RULES.JEDA_MAKS + ' hari.'); return; }
+    if (n && !tgl) { alert('Isi tanggal mulai jeda.'); return; }
+    if (await tprSave(n ? { jenis: 'jeda', periodeId: pid, status: '', tanggal: tgl, nilai: n } : { jenis: 'jeda', periodeId: pid, status: 'hapus' })) { delete f.jedaTgl; delete f.jedaN; renderTPR(); }
+    return;
+  }
+  if (act === 'simpanBulanan') {
+    const raw = String(f.bulanan == null ? '' : f.bulanan).trim();
+    if (raw === '') { if (await tprSave({ jenis: 'bulanan', periodeId: pid, status: 'hapus' })) { delete f.bulanan; renderTPR(); } return; }
+    const v = num(raw);
+    if (v == null || v < 0 || v > TPR_RULES.POIN_BULANAN_MAKS) { alert('Poin bulanan 0–' + TPR_RULES.POIN_BULANAN_MAKS + '.'); return; }
+    if (await tprSave({ jenis: 'bulanan', periodeId: pid, status: '', nilai: v })) { delete f.bulanan; renderTPR(); }
+    return;
+  }
+  if (act === 'refleksi') { await tprSave({ jenis: 'refleksi', periodeId: pid, minggu: +b.dataset.w, status: '', nilai: +b.dataset.v }); return; }
+  if (act === 'refleksiHapus') { await tprSave({ jenis: 'refleksi', periodeId: pid, minggu: +b.dataset.w, status: 'hapus' }); return; }
+  if (act === 'tambahPr') {
+    const t = String(f.prBaru || '').trim();
+    if (!t) { alert('Isi PR dulu.'); return; }
+    if (await tprSave({ jenis: 'pr', status: 'aktif', teks: t, tanggal: tprToday() })) {
+      const last = tprState(TPR.rows).pr.slice(-1)[0];
+      delete f.prBaru; if (last) f.prNo = String(last.prNo);
+      renderTPR();
+    }
+    return;
+  }
+  if (cur && (act === 'ubahPr' || act === 'tutupPr' || act === 'bukaPr')) {
+    const inp = document.querySelector(`#tabBody [data-prjudul="${CSS.escape(String(cur.prNo))}"]`);
+    const t = act === 'ubahPr' && inp ? inp.value.trim() : cur.teks;
+    if (!t) { alert('Isi PR tidak boleh kosong.'); return; }
+    await tprSave({ jenis: 'pr', kunci: String(cur.prNo), status: act === 'tutupPr' ? 'tutup' : act === 'bukaPr' ? 'aktif' : cur.status, teks: t, tanggal: cur.tanggal });
+    return;
+  }
+  if (cur && act === 'hapusPr') {
+    if (!confirm('Hapus PR#' + cur.prNo + ' dari daftar? Catatan hariannya tetap tersimpan.')) return;
+    await tprSave({ jenis: 'pr', kunci: String(cur.prNo), status: 'hapus', teks: cur.teks, tanggal: cur.tanggal });
+    return;
+  }
+  if (act === 'hapusHarian') {
+    if (!confirm('Hapus catatan ' + tprD(b.dataset.tgl) + ' PR#' + pr + '?')) return;
+    await tprSave({ jenis: 'harian', tanggal: b.dataset.tgl, prNo: +pr, status: 'hapus' });
+    return;
+  }
+  if (act === 'simpanHarian') {
+    const msg = t => { TPR.msg = t; const m = $('tprMsg'); if (m) m.textContent = t; };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.tanggal || '')) return msg('Tanggal wajib diisi.');
+    if (f.tanggal > tprToday()) return msg('Tanggal tidak boleh di masa depan.');
+    if (!f.prNo) return msg('Pilih PR.');
+    if (!f.status) return msg('Pilih status.');
+    const teks = String(f.teks || '').replace(/\s+/g, ' ').trim();
+    if ((teks.match(/[.!?](\s|$)/g) || []).length > 1) return msg('Catatan maksimal 1 kalimat.');
+    if (await tprSave({ jenis: 'harian', tanggal: f.tanggal, prNo: +f.prNo, status: f.status, teks: teks })) {
+      f.status = ''; f.teks = ''; renderTPR();
+    }
+  }
 }
 
 function renderReport() {

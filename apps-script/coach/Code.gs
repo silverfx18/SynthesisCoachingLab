@@ -17,6 +17,7 @@ const FORMS = ['Intake', 'MCTQ', 'PSQI', 'StressTidur', 'Reassessment'];
 const AI_SHEET = 'AnalisisAI';
 const MEAS_SHEET = 'Antropometri';
 const REPORT_SHEET = 'ReportKlien';
+const PR_SHEET = 'TrackerPR';   // log append-only Tracker PR; nilai terakhir per (jenis, kunci) yang berlaku
 // Data diri yang bisa dilengkapi/dikoreksi coach (disimpan di tab Klien)
 const PROFILE_FIELDS = ['tglLahir', 'jk', 'pekerjaan', 'domisili', 'email', 'catatanKlien'];
 const SESSION_SHEET = 'Sesi';
@@ -235,6 +236,104 @@ function saveAiAnalysis(clientId, text) {
   return { ok: true, at: iso_(now) };
 }
 
+/* ── Tracker PR (pekerjaan rumah klien) ──────────────────────────────────────
+ * Satu baris = satu kejadian. jenis:
+ *   periode  kunci=periodeId            tanggal=mulai, status aktif|hapus
+ *   pr       kunci=nomor PR             teks=judul, tanggal=mulai, status aktif|tutup|hapus
+ *   harian   kunci=tanggal|nomor PR     status ya|sebagian|belum|izin|hapus, teks=catatan (1 kalimat)
+ *   refleksi kunci=periodeId|minggu     nilai 1 (ada) / 0 (tidak), status hapus = belum ditandai
+ *   bulanan  kunci=periodeId            nilai 0–30 (dinilai owner saat sesi)
+ *   jeda     kunci=periodeId            tanggal=mulai jeda, nilai jumlah hari 0–14
+ * Poin & estimasi pengembalian dihitung di Index.html (aturan di konstanta TPR). */
+const PR_JENIS = {
+  periode: ['aktif', 'hapus'], pr: ['aktif', 'tutup', 'hapus'], harian: ['ya', 'sebagian', 'belum', 'izin', 'hapus'],
+  refleksi: ['', 'hapus'], bulanan: ['', 'hapus'], jeda: ['', 'hapus']
+};
+
+function getTracker(clientId) {
+  assertCoach_();
+  return trackerRows_(checkId_(clientId));
+}
+
+function saveTracker(clientId, e) {
+  assertCoach_();
+  clientId = checkId_(clientId);
+  e = e || {};
+  const jenis = String(e.jenis || '');
+  if (!PR_JENIS[jenis]) throw new Error('Jenis catatan tidak dikenal.');
+  const status = String(e.status || '');
+  if (PR_JENIS[jenis].indexOf(status) === -1) throw new Error('Status tidak valid.');
+  const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
+  const isPid = s => /^[a-z0-9]{4,20}$/.test(s);
+  const tanggal = String(e.tanggal || '');
+  if (tanggal && !isDate(tanggal)) throw new Error('Format tanggal tidak valid.');
+  const now = new Date();
+  const row = { submittedAt: now, clientId: "'" + clientId, nama: clean_(String(e.nama || '').slice(0, 100)), jenis: jenis };
+  let kunci = String(e.kunci || ''), periodeId = String(e.periodeId || ''), prNo = '', nilai = '';
+  let teks = String(e.teks || '').replace(/\s+/g, ' ').trim();
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = openSS_();
+    if (jenis === 'periode') {
+      if (!kunci) kunci = now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (!isPid(kunci)) throw new Error('Periode tidak valid.');
+      if (status !== 'hapus' && !isDate(tanggal)) throw new Error('Tanggal mulai periode wajib diisi.');
+      periodeId = kunci; teks = '';
+    } else if (jenis === 'pr') {
+      if (!kunci) {
+        const nos = readSheet_(PR_SHEET).filter(r => String(r.clientId) === clientId && String(r.jenis) === 'pr').map(r => parseInt(r.prNo, 10) || 0);
+        kunci = String(Math.max(0, ...nos) + 1);
+      }
+      if (!/^\d{1,4}$/.test(kunci)) throw new Error('Nomor PR tidak valid.');
+      if (!teks && status !== 'hapus') throw new Error('Isi PR wajib diisi.');
+      prNo = +kunci; teks = teks.slice(0, 300);
+    } else if (jenis === 'harian') {
+      prNo = parseInt(e.prNo, 10);
+      if (!isDate(tanggal)) throw new Error('Tanggal wajib diisi.');
+      if (!(prNo >= 1 && prNo <= 9999)) throw new Error('Pilih PR.');
+      kunci = tanggal + '|' + prNo; teks = teks.slice(0, 200);
+    } else {
+      if (!isPid(periodeId)) throw new Error('Periode tidak valid.');
+      kunci = periodeId; teks = '';
+      if (jenis === 'refleksi') {
+        const w = parseInt(e.minggu, 10);
+        if (!(w >= 1 && w <= 4)) throw new Error('Jendela refleksi tidak valid.');
+        kunci = periodeId + '|' + w;
+        nilai = e.nilai ? 1 : 0;
+      } else if (jenis === 'bulanan') {
+        nilai = Number(e.nilai);
+        if (status !== 'hapus' && !(isFinite(nilai) && nilai >= 0 && nilai <= 30)) throw new Error('Poin bulanan harus 0–30.');
+      } else if (jenis === 'jeda') {
+        nilai = parseInt(e.nilai, 10) || 0;
+        if (!(nilai >= 0 && nilai <= 14)) throw new Error('Jeda maksimal 14 hari.');
+        if (nilai && !isDate(tanggal)) throw new Error('Tanggal mulai jeda wajib diisi.');
+      }
+      if (status === 'hapus') nilai = '';
+    }
+    Object.assign(row, {
+      kunci: "'" + kunci, periodeId: periodeId ? "'" + periodeId : '', tanggal: tanggal ? "'" + tanggal : '',
+      prNo: prNo, status: status, nilai: nilai, teks: clean_(teks)
+    });
+    appendObject_(ss, PR_SHEET, row);
+    setClientField_(ss, clientId, 'trackerAt', now);
+  } finally {
+    lock.releaseLock();
+  }
+  return trackerRows_(clientId);
+}
+
+function trackerRows_(clientId) {
+  return readSheet_(PR_SHEET)
+    .filter(r => String(r.clientId) === clientId)
+    .map(r => ({
+      at: iso_(r.submittedAt), jenis: String(r.jenis || ''), kunci: String(r.kunci || ''), periodeId: String(r.periodeId || ''),
+      tanggal: String(r.tanggal || ''), prNo: r.prNo === '' ? '' : Number(r.prNo), status: String(r.status || ''),
+      nilai: r.nilai === '' ? '' : Number(r.nilai), teks: String(r.teks || '')
+    }));
+}
+
 /* ── Internal ─────────────────────────────────────────────────────────────── */
 
 function assertCoach_() {
@@ -276,7 +375,7 @@ function readSheet_(name) {
 }
 
 // Kolom waktu kejadian (Date asli), tidak diubah jadi tanggal saja
-const TIMESTAMP_COLS = ['submittedAt', 'pertamaKali', 'terakhirAktif', 'aiSentAt', 'aiAnalyzedAt', 'reportAt', 'savedAt'];
+const TIMESTAMP_COLS = ['submittedAt', 'pertamaKali', 'terakhirAktif', 'aiSentAt', 'aiAnalyzedAt', 'reportAt', 'savedAt', 'trackerAt'];
 // Sheets otomatis mengubah teks "21:25" jadi waktu bertanggal 30-12-1899 dan "1988-03-02" jadi tanggal.
 // Kembalikan ke teks seperti yang diisi: jam → "HH:MM" (dari tampilan sel, supaya tidak kena
 // selisih zona waktu historis tahun 1899), tanggal tanpa jam → "yyyy-MM-dd" di zona waktu sheet.
