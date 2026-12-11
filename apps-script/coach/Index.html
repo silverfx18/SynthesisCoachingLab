@@ -783,13 +783,16 @@ function bindProfileCard() {
   b.addEventListener('click', async () => {
     const prof = {};
     document.querySelectorAll('[data-pf]').forEach(el => { prof[el.dataset.pf] = el.value.trim(); });
+    const cid = CUR;
     b.disabled = true; $('pfMsg').textContent = 'Menyimpan…';
     try {
-      await api('saveProfile', CUR, prof);
-      CD = await api('getClientData', CUR);
+      await api('saveProfile', cid, prof);
+      const d = await api('getClientData', cid);
       await loadClients();
+      if (CUR !== cid) return;   /* sudah pindah klien: jangan menimpa tampilan klien lain */
+      CD = d;
       renderMain();
-    } catch (e) { $('pfMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; }
+    } catch (e) { if (CUR === cid && $('pfMsg')) { $('pfMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; } }
   });
 }
 
@@ -923,15 +926,18 @@ async function saveSesi() {
   if (data.scoffSkor !== '') raw.push({ s: 'Skrining Rujukan', q: 'Skor SCOFF', v: `${r.scoff}/5` });
   if (data.phq2Skor !== '') raw.push({ s: 'Skrining Rujukan', q: 'Skor PHQ-2', v: `${r.phq}/6` });
   $('btnSave').disabled = true; $('saveMsg').textContent = 'Menyimpan…';
+  const cid = CUR;
   try {
-    const res = await api('saveSession', CUR, { data, raw, state: SA });
-    DIRTY = false;
-    CD = await api('getClientData', CUR);
+    const res = await api('saveSession', cid, { data, raw, state: SA });
+    const d = await api('getClientData', cid);
     loadClients();
-    $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt);
+    if (CUR !== cid) return;   /* pindah klien selama menyimpan: data sudah tersimpan, tampilan tidak disentuh */
+    DIRTY = false;
+    CD = d;
+    if ($('saveMsg')) $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt);
   } catch (e) {
-    $('saveMsg').textContent = 'Gagal menyimpan: ' + (e.message || e);
-  } finally { if ($('btnSave')) $('btnSave').disabled = false; }
+    if (CUR === cid && $('saveMsg')) $('saveMsg').textContent = 'Gagal menyimpan: ' + (e.message || e);
+  } finally { if (CUR === cid && $('btnSave')) $('btnSave').disabled = false; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -1246,13 +1252,16 @@ function bindAiCard() {
   b.addEventListener('click', async () => {
     const t = $('aiPaste').value.trim();
     if (!t) { $('aiMsg').textContent = 'Masih kosong.'; return; }
+    const cid = CUR;
     b.disabled = true; $('aiMsg').textContent = 'Menyimpan…';
     try {
-      await api('saveAiAnalysis', CUR, t);
-      CD = await api('getClientData', CUR);
+      await api('saveAiAnalysis', cid, t);
+      const d = await api('getClientData', cid);
       await loadClients();
+      if (CUR !== cid) return;
+      CD = d;
       renderMain();
-    } catch (e) { $('aiMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; }
+    } catch (e) { if (CUR === cid && $('aiMsg')) { $('aiMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; } }
   });
 }
 
@@ -1530,8 +1539,13 @@ function renderAntro() {
   $('btnMeas').addEventListener('click', saveMeas);
   document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
     if (!confirm('Hapus pengukuran tanggal ' + b.dataset.tgl + '?')) return;
-    try { await api('deleteMeasurement', CUR, b.dataset.del); CD = await api('getClientData', CUR); renderMain(); }
-    catch (e) { alert('Gagal menghapus: ' + (e.message || e)); }
+    const cid = CUR;
+    try {
+      await api('deleteMeasurement', cid, b.dataset.del);
+      const d = await api('getClientData', cid);
+      if (CUR !== cid) return;
+      CD = d; renderMain();
+    } catch (e) { if (CUR === cid) alert('Gagal menghapus: ' + (e.message || e)); }
   }));
 }
 
@@ -1559,14 +1573,17 @@ async function saveMeas() {
   m.bmrMetode = r.bmrMetode || '';
   const t = String(m.tensi || '').match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
   m.flags = t && (+t[1] >= 140 || +t[2] >= 90) ? `Tensi tinggi saat diukur (${t[1]}/${t[2]})` : '';
+  const cid = CUR;
   $('btnMeas').disabled = true; $('mMsg').textContent = 'Menyimpan…';
   try {
-    await api('saveMeasurement', CUR, m);
-    MF = {};
-    CD = await api('getClientData', CUR);
+    await api('saveMeasurement', cid, m);
+    const d = await api('getClientData', cid);
     await loadClients();
+    if (CUR !== cid) return;
+    MF = {};
+    CD = d;
     renderMain();
-  } catch (e) { $('mMsg').textContent = 'Gagal: ' + (e.message || e); $('btnMeas').disabled = false; }
+  } catch (e) { if (CUR === cid && $('mMsg')) { $('mMsg').textContent = 'Gagal: ' + (e.message || e); $('btnMeas').disabled = false; } }
 }
 
 function historyHtml(list) {
@@ -1783,14 +1800,18 @@ function rkPreview() {
 }
 
 async function rkSave() {
+  const cid = CUR, state = RK;
   $('rkSave').disabled = true; $('rkMsg').textContent = 'Menyimpan…';
   try {
-    const r = await api('saveReport', CUR, { nama: clientName(), state: RK });
-    CD = await api('getClientData', CUR);
+    const r = await api('saveReport', cid, { nama: clientName(), state: state });
+    const d = await api('getClientData', cid);
+    if (CUR !== cid) return;   /* pindah klien: data sudah tersimpan, tampilan klien lain tidak disentuh */
+    CD = d;
     RK_DIRTY = false;
+    if (TAB !== 'rk') return;  /* pindah tab: jangan menggambar Report di atas tab lain */
     renderRK();
     $('rkMsg').textContent = 'Tersimpan ✓ ' + fmtDate(r.savedAt);
-  } catch (e) { $('rkMsg').textContent = 'Gagal: ' + (e.message || e); $('rkSave').disabled = false; }
+  } catch (e) { if (CUR === cid && TAB === 'rk' && $('rkMsg')) { $('rkMsg').textContent = 'Gagal: ' + (e.message || e); $('rkSave').disabled = false; } }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -1890,6 +1911,7 @@ const TPR_RULES = {
 const TPR_OFF = { jeda: 'Jeda', medis: 'Jeda medis', fm: 'Keadaan di luar kendali' };
 const TPR_FU = { terlewat: 'Klien belum memilih (berlaku penggantian uang)', perpanjang: 'Perpanjangan 1 hari', uang: 'Penggantian uang' };
 let TPR = null;
+const TPR_PEND = {};   /* operasi tambah PR yang belum terkonfirmasi, per clientId */
 
 const tprValid = s => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s == null ? '' : s));
@@ -1903,7 +1925,15 @@ const tprDay = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.
 const tprD = s => tprValid(s) ? fmtDate(s + 'T00:00:00') : '–';
 const tprShort = s => tprValid(s) ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '–';
 /* Nilai bulan untuk hitungan biaya (Pasal 6 ayat 3a/4a, Pasal 5 ayat 6b): Rp 3.999.999, atau nilai bulan prabayar dari invoice */
-const tprBiaya = f => { const v = Math.round(num(f && f.nilaiBulan)); return v > 0 && v <= 99999999 ? v : TPR_RULES.BIAYA; };
+/* Hanya angka bulat rupiah: 3000000, 3.000.000, Rp 3.000.000. Format lain ditolak (tidak ditebak). */
+const tprRp = txt => {
+  const s = String(txt == null ? '' : txt).trim().replace(/^rp\.?\s*/i, '');
+  if (s === '') return { v: 0, kosong: true };
+  if (!/^(\d{1,3}(\.\d{3})+|\d+)$/.test(s)) return { v: 0, salah: true };
+  const v = +s.replace(/\./g, '');
+  return v > 0 && v <= 99999999 ? { v: v } : { v: 0, salah: true };
+};
+const tprBiaya = f => { const r = tprRp(f && f.nilaiBulan); return r.v || TPR_RULES.BIAYA; };
 const rupiah = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 
 /* Baris log → keadaan terakhir. Baris lama (refleksi, bulanan, status sebagian/izin) tetap terbaca,
@@ -1915,8 +1945,8 @@ function tprState(rows) {
   const periodeAll = pick('periode');
   const periode = periodeAll.filter(r => tprValid(r.tanggal)).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.at.localeCompare(b.at));
   const jedaAll = pick('jeda');
-  const jeda = jedaAll.filter(r => tprValid(r.tanggal) && r.nilai >= 1 && r.nilai <= 400)
-    .map(r => ({ kunci: r.kunci, tanggal: r.tanggal, n: Math.floor(r.nilai), tipe: TPR_OFF[r.status] ? r.status : 'jeda' }))
+  const jeda = jedaAll.filter(r => tprValid(r.tanggal) && Number.isInteger(r.nilai) && r.nilai >= 1 && r.nilai <= 400)
+    .map(r => ({ kunci: r.kunci, tanggal: r.tanggal, n: r.nilai, tipe: TPR_OFF[r.status] ? r.status : 'jeda' }))
     .sort((a, b) => a.tanggal.localeCompare(b.tanggal));
   const off = {};
   jeda.forEach(j => { for (let i = 0; i < j.n; i++) { const t = tprDay(j.tanggal, i); if (!off[t]) off[t] = j.tipe; } });
@@ -1937,7 +1967,7 @@ function tprState(rows) {
   pick('fu').filter(r => tprValid(r.tanggal) && TPR_FU[r.status]).forEach(r => { fu[r.tanggal] = r.status; });
   const bad = periode.length !== periodeAll.length || jeda.length !== jedaAll.length;
   const rusak = periodeAll.filter(r => !tprValid(r.tanggal)).map(r => ({ jenis: 'periode', kunci: r.kunci, tanggal: r.tanggal }))
-    .concat(jedaAll.filter(r => !(tprValid(r.tanggal) && r.nilai >= 1 && r.nilai <= 400)).map(r => ({ jenis: 'jeda', kunci: r.kunci, tanggal: r.tanggal })));
+    .concat(jedaAll.filter(r => !(tprValid(r.tanggal) && Number.isInteger(r.nilai) && r.nilai >= 1 && r.nilai <= 400)).map(r => ({ jenis: 'jeda', kunci: r.kunci, tanggal: r.tanggal, nilai: r.nilai })));
   /* Bulan lama yang beririsan: hari yang sama bisa terhitung dua kali, rekap diblokir sampai dikoreksi */
   const tumpang = {};
   periode.forEach((x, i) => {
@@ -2029,8 +2059,8 @@ function renderTPR() {
   const jedaPakai = st.jeda.filter(j => j.tipe === 'jeda').reduce((s, j) => s + j.n, 0);
 
   const periodeCard = `<div class="card"><div class="card-title">Bulan Program</div>
-    ${st.rusak.length ? `<div role="alert"><p class="stat-s">Ada catatan lama dengan tanggal rusak; baris itu tidak dihitung. Hapus untuk membersihkan:</p>${st.rusak.map(r => `<div class="tpr-pr"><b>${esc(r.jenis === 'periode' ? 'Bulan program' : 'Hari tidak aktif')}</b> tanggal "${esc(r.tanggal)}" <button type="button" class="xbtn" data-act="hapusRusak" data-jenis="${esc(r.jenis)}" data-kunci="${esc(r.kunci)}" aria-label="Hapus catatan rusak ${esc(r.tanggal)}">hapus</button></div>`).join('')}</div>` : ''}
-    ${tumpang ? '<p class="stat-s" role="alert"><b>Bulan ini beririsan dengan bulan lain</b> (data lama): hari yang sama bisa terhitung dua kali, jadi rekap uang ditahan. Hapus atau koreksi salah satu bulan yang beririsan.</p>' : ''}
+    ${st.rusak.length ? `<div role="alert"><p class="stat-s">Ada catatan lama yang tidak valid (tanggal rusak atau jumlah hari bukan bilangan bulat); baris itu tidak dihitung. Hapus untuk membersihkan, lalu catat ulang bila perlu:</p>${st.rusak.map(r => `<div class="tpr-pr"><b>${esc(r.jenis === 'periode' ? 'Bulan program' : 'Hari tidak aktif')}</b> tanggal "${esc(r.tanggal)}"${r.jenis === 'jeda' ? ` · ${esc(r.nilai)} hari` : ''} <button type="button" class="xbtn" data-act="hapusRusak" data-jenis="${esc(r.jenis)}" data-kunci="${esc(r.kunci)}" aria-label="Hapus catatan rusak ${esc(r.tanggal)}">hapus</button></div>`).join('')}</div>` : ''}
+    ${tumpang ? '<p class="stat-s" role="alert"><b>Bulan ini beririsan dengan bulan lain</b> (data lama): hari yang sama bisa terhitung dua kali, jadi rekap uang ditahan. Cara koreksi: hapus bulan yang salah, lalu buat ulang dengan tanggal hari ke-1 yang benar.</p>' : ''}
     ${p ? `<div class="rk-bar"><label class="stat-l" for="tpr-pid">Bulan</label><select class="inp" id="tpr-pid" data-tf="pid" style="width:auto">${st.periode.map((x, i) => {
       const cx = tprBulan(st, x, today);
       return `<option value="${esc(x.kunci)}" ${x.kunci === t.pid ? 'selected' : ''}>Bulan ${i + 1} · ${esc(tprD(x.tanggal))} – ${esc(tprD(cx.akhir))}</option>`;
@@ -2062,7 +2092,7 @@ function renderTPR() {
     if (bt < p.tanggal) berhenti = '<p class="stat-s">Tanggal berhenti sebelum hari ke-1 bulan ini.</p>';
     else {
       const b = tprBerhenti(c, bt, f.bAlasan === 'medis', biaya);
-      berhenti = `<p class="stat-s" role="status">Hari berjalan ${b.hb}, hari lapor ${b.hl}.${b.penuh ? ' Sudah ' + R.HARI + ' hari: bulan dihitung selesai penuh (Pasal 4).' : ` Biaya bulan berjalan ${rupiah(b.biaya)} (dasar ${biaya === R.BIAYA ? 'biaya reguler' : 'nilai bulan prabayar'} ${rupiah(biaya)}).`} Pengembalian harian ${rupiah(b.harian)}${f.bAlasan === 'medis' || b.penuh ? ` + Apresiasi ${rupiah(b.apresiasi)}` : ' (Apresiasi tidak diberikan)'} = <b>${rupiah(b.harian + b.apresiasi)}</b>. Keputusan uang tetap di Coach.</p>`;
+      berhenti = `<p class="stat-s" role="status">Hari berjalan ${b.hb}, hari lapor ${b.hl}.${b.penuh ? ' Sudah ' + R.HARI + ' hari: bulan dihitung selesai penuh (Pasal 4). Biaya bulan ' + rupiah(biaya) + ' (dasar ' + (biaya === R.BIAYA ? 'biaya reguler' : 'nilai bulan prabayar') + ').' : ` Biaya bulan berjalan ${rupiah(b.biaya)} (dasar ${biaya === R.BIAYA ? 'biaya reguler' : 'nilai bulan prabayar'} ${rupiah(biaya)}).`} Pengembalian harian ${rupiah(b.harian)}${f.bAlasan === 'medis' || b.penuh ? ` + Apresiasi ${rupiah(b.apresiasi)}` : ' (Apresiasi tidak diberikan)'} = <b>${rupiah(b.harian + b.apresiasi)}</b>. Keputusan uang tetap di Coach.</p>`;
     }
   }
   const hitungCard = c && tumpang ? '<div class="card"><div class="card-title">Pengembalian Bulan Ini · Rekap Bantu</div><p class="stat-s">Rekap ditahan: bulan ini beririsan dengan bulan lain.</p></div>' : c ? `<div class="card"><div class="card-title">Pengembalian Bulan Ini · Rekap Bantu</div>
@@ -2082,6 +2112,7 @@ function renderTPR() {
       <div><label class="stat-l" for="tpr-btgl">Hitung bila berhenti pada tanggal</label><input class="inp" id="tpr-btgl" type="date" data-tf="bTgl" value="${esc(f.bTgl || today)}"></div>
       <div><label class="stat-l" for="tpr-balasan">Alasan</label><select class="inp" id="tpr-balasan" data-tf="bAlasan"><option value="sukarela" ${f.bAlasan === 'medis' ? '' : 'selected'}>Kemauan sendiri (Pasal 6 ayat 3)</option><option value="medis" ${f.bAlasan === 'medis' ? 'selected' : ''}>Medis / di luar kendali (ayat 4)</option></select></div>
     </div>
+    ${tprRp(f.nilaiBulan).salah ? '<p class="stat-s" role="alert">Nilai bulan tidak valid. Tulis angka bulat rupiah, mis. 3000000 atau 3.000.000. Sementara dipakai biaya reguler.</p>' : ''}
     ${berhenti}
   </div>` : '';
 
@@ -2254,8 +2285,9 @@ async function tprClick(e) {
     const txt = val('prBaru');
     if (!txt) return warn('Isi PR dulu.');
     /* ID operasi tetap selama isi sama: retry setelah respons hilang tidak membuat PR kedua */
-    if (!t.prReq || t.prReq.txt !== txt) t.prReq = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), txt: txt };
-    if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today, reqId: t.prReq.id })) { delete f.prBaru; t.prReq = null; tprPaint(t); }
+    /* Disimpan per klien di luar state form, jadi tetap ada setelah pindah klien lalu kembali */
+    if (!TPR_PEND[t.cid] || TPR_PEND[t.cid].txt !== txt) TPR_PEND[t.cid] = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), txt: txt };
+    if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today, reqId: TPR_PEND[t.cid].id })) { delete f.prBaru; delete TPR_PEND[t.cid]; tprPaint(t); }
     else f.prBaru = txt;
     return;
   }

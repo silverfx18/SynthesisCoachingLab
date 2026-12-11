@@ -281,7 +281,7 @@ function saveTracker(clientId, e) {
     const last = prLatest_(clientId);   // keadaan terkini di dalam lock
     const aktif = (j, k) => !!last[j + '#' + k] && last[j + '#' + k].status !== 'hapus';
     const periodes = Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'periode' && r.status !== 'hapus' && prDateOk_(r.tanggal));   /* baris lama bertanggal rusak dilewati; koreksi lewat hapus */
-    const jedaAktif = () => Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'jeda' && r.status !== 'hapus' && prDateOk_(r.tanggal) && r.nilai >= 1 && r.nilai <= 400);
+    const jedaAktif = () => Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'jeda' && r.status !== 'hapus' && prDateOk_(r.tanggal) && Number.isInteger(r.nilai) && r.nilai >= 1 && r.nilai <= 400);
     if (jenis === 'periode') {
       if (hapus) {
         if (!aktif('periode', kunci)) throw new Error('Bulan program tidak ditemukan.');
@@ -343,7 +343,7 @@ function saveTracker(clientId, e) {
         kunci = tanggal;
         if (aktif('jeda', kunci)) throw new Error('Sudah ada hari tidak aktif yang mulai tanggal itu. Hapus dulu atau pilih tanggal mulai lain.');
         const lain = jedaAktif().filter(r => r.kunci !== kunci);
-        const pakai = lain.filter(r => r.status === 'jeda' || r.status === '').reduce((s, r) => s + (+r.nilai || 0), 0);
+        const pakai = lain.filter(r => r.status !== 'medis' && r.status !== 'fm').reduce((s, r) => s + (+r.nilai || 0), 0);
         if (status === 'jeda' && pakai + nilai > PR_JEDA_MAKS) throw new Error('Total jeda maksimal ' + PR_JEDA_MAKS + ' hari selama program (terpakai ' + pakai + ').');
         const dipakai = prOff_(lain);
         for (let i = 0; i < nilai; i++) if (dipakai[prAdd_(tanggal, i)]) throw new Error('Satu tanggal hanya satu jenis: ' + prAdd_(tanggal, i) + ' sudah tercatat.');
