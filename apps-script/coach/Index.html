@@ -1902,6 +1902,8 @@ const tprToday = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0,
 const tprDay = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const tprD = s => tprValid(s) ? fmtDate(s + 'T00:00:00') : '–';
 const tprShort = s => tprValid(s) ? new Date(s + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }) : '–';
+/* Nilai bulan untuk hitungan biaya (Pasal 6 ayat 3a/4a, Pasal 5 ayat 6b): Rp 3.999.999, atau nilai bulan prabayar dari invoice */
+const tprBiaya = f => { const v = Math.round(num(f && f.nilaiBulan)); return v > 0 && v <= 99999999 ? v : TPR_RULES.BIAYA; };
 const rupiah = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 
 /* Baris log → keadaan terakhir. Baris lama (refleksi, bulanan, status sebagian/izin) tetap terbaca,
@@ -1910,7 +1912,8 @@ function tprState(rows) {
   const last = {};
   (rows || []).forEach(r => { last[r.jenis + '#' + r.kunci] = r; });
   const pick = j => Object.keys(last).filter(k => k.indexOf(j + '#') === 0).map(k => last[k]).filter(r => r.status !== 'hapus');
-  const periode = pick('periode').filter(r => tprValid(r.tanggal)).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.at.localeCompare(b.at));
+  const periodeAll = pick('periode');
+  const periode = periodeAll.filter(r => tprValid(r.tanggal)).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.at.localeCompare(b.at));
   const jedaAll = pick('jeda');
   const jeda = jedaAll.filter(r => tprValid(r.tanggal) && r.nilai >= 1 && r.nilai <= 400)
     .map(r => ({ kunci: r.kunci, tanggal: r.tanggal, n: Math.floor(r.nilai), tipe: TPR_OFF[r.status] ? r.status : 'jeda' }))
@@ -1918,31 +1921,50 @@ function tprState(rows) {
   const off = {};
   jeda.forEach(j => { for (let i = 0; i < j.n; i++) { const t = tprDay(j.tanggal, i); if (!off[t]) off[t] = j.tipe; } });
   const harian = pick('harian').filter(r => tprValid(r.tanggal)).sort((a, b) => a.tanggal.localeCompare(b.tanggal) || a.prNo - b.prNo);
+  /* Pembatalan per tanggal (tanda hapus pada tanggal|0) mengalahkan catatan lama per PR */
+  const tomb = {};
+  Object.keys(last).forEach(k => { const r = last[k]; if (r.jenis === 'harian' && r.status === 'hapus' && /\|0$/.test(r.kunci) && tprValid(r.kunci.slice(0, 10))) tomb[r.kunci.slice(0, 10)] = 1; });
   /* Satu hari dihitung satu kali. Catatan per tanggal (prNo 0) menggantikan baris lama per PR;
      baris lama per PR dihitung lapor lengkap hanya bila semuanya "ya". */
   const per = {}, lapor = {}, catatan = {};
   harian.forEach(r => { (per[r.tanggal] = per[r.tanggal] || []).push(r); });
   Object.keys(per).forEach(t => {
     const tot = per[t].find(r => +r.prNo === 0);
-    lapor[t] = tot ? tot.status === 'ya' : per[t].every(r => r.status === 'ya');
+    lapor[t] = tot ? tot.status === 'ya' : !tomb[t] && per[t].every(r => r.status === 'ya');
     catatan[t] = (tot || per[t][0]).teks || '';
   });
   const fu = {};
   pick('fu').filter(r => tprValid(r.tanggal) && TPR_FU[r.status]).forEach(r => { fu[r.tanggal] = r.status; });
-  const bad = periode.length !== pick('periode').length || jeda.length !== jedaAll.length;
-  return { periode: periode, jeda: jeda, off: off, pr: pick('pr').sort((a, b) => a.prNo - b.prNo), harian: harian, lapor: lapor, catatan: catatan, fu: fu, bad: bad };
+  const bad = periode.length !== periodeAll.length || jeda.length !== jedaAll.length;
+  const rusak = periodeAll.filter(r => !tprValid(r.tanggal)).map(r => ({ jenis: 'periode', kunci: r.kunci, tanggal: r.tanggal }))
+    .concat(jedaAll.filter(r => !(tprValid(r.tanggal) && r.nilai >= 1 && r.nilai <= 400)).map(r => ({ jenis: 'jeda', kunci: r.kunci, tanggal: r.tanggal })));
+  /* Bulan lama yang beririsan: hari yang sama bisa terhitung dua kali, rekap diblokir sampai dikoreksi */
+  const tumpang = {};
+  periode.forEach((x, i) => {
+    const e = tprEnd(x.tanggal, off);
+    periode.forEach((y, j) => { if (i !== j && y.tanggal >= x.tanggal && y.tanggal <= e) { tumpang[x.kunci] = 1; tumpang[y.kunci] = 1; } });
+  });
+  return { rusak: rusak, tumpang: tumpang, tomb: tomb, periode: periode, jeda: jeda, off: off, pr: pick('pr').sort((a, b) => a.prNo - b.prNo), harian: harian, lapor: lapor, catatan: catatan, fu: fu, bad: bad };
+}
+
+function tprEnd(start, off) {
+  let aktif = 0, t = start;
+  for (let i = 0; i < 800 && aktif < TPR_RULES.HARI; i++) { t = tprDay(start, i); if (!off[t]) aktif++; }
+  return t;
 }
 
 /* Satu bulan program: 30 hari AKTIF dari tanggal mulai. Hari jeda, jeda medis dan di luar kendali
    dilewati dan menggeser tanggal akhir. */
-function tprBulan(st, p, today) {
-  const R = TPR_RULES, days = [];
+function tprBulan(st, p, today, biaya) {
+  const R = TPR_RULES, days = [], bulanRp = biaya || R.BIAYA, fuBatas = tprDay(today, -2);
   let aktif = 0;
   for (let i = 0; i < 800 && aktif < R.HARI; i++) {
     const t = tprDay(p.tanggal, i);
     if (st.off[t]) { days.push({ tgl: t, off: st.off[t], tdkHitung: !!st.lapor[t] }); continue; }
     aktif++;
-    days.push({ tgl: t, idx: aktif, lapor: !!st.lapor[t], nanti: t > today, fu: st.fu[t] || '' });
+    /* Laporan atau follow up bertanggal masa depan (data lama) tidak masuk hitungan; follow up
+       baru final setelah 23.59 WIB keesokan harinya */
+    days.push({ tgl: t, idx: aktif, lapor: !!st.lapor[t] && t <= today, nanti: t > today, fu: t <= fuBatas ? st.fu[t] || '' : '', fuTunggu: t > fuBatas && !!st.fu[t] });
   }
   const act = days.filter(d => !d.off);
   const hariLapor = act.filter(d => d.lapor).length;
@@ -1955,19 +1977,19 @@ function tprBulan(st, p, today) {
     days: days, akhir: akhir, hariLapor: hariLapor, berjalan: act.filter(d => !d.nanti).length,
     offN: days.filter(d => d.off).length, tdkHitung: days.filter(d => d.tdkHitung).length,
     harianRp: harianRp, apresiasi: apresiasi, total: harianRp + apresiasi,
-    fuN: fuDays.length, fuPerpanjang: fuDays.length - fuUang, fuUang: fuUang, fuRp: Math.round(R.BIAYA * fuUang / R.HARI),
+    fuN: fuDays.length, fuPerpanjang: fuDays.length - fuUang, fuUang: fuUang, fuRp: Math.round(bulanRp * fuUang / R.HARI), fuTunggu: act.filter(d => d.fuTunggu).length,
     selesai: akhir < today, rekapPaling: tprDay(akhir, R.REKAP_HARI)
   };
 }
 
 /* Berhenti di tengah bulan (Pasal 6 ayat 3-4). medis = alasan medis atau di luar kendali. Rekap bantu saja. */
-function tprBerhenti(c, tgl, medis) {
-  const R = TPR_RULES;
+function tprBerhenti(c, tgl, medis, biaya) {
+  const R = TPR_RULES, bulanRp = biaya || R.BIAYA;
   const upto = c.days.filter(d => !d.off && d.tgl <= tgl);
   const hb = Math.min(R.HARI, upto.length), hl = upto.filter(d => d.lapor).length;
-  if (hb >= R.HARI) return { hb: hb, hl: hl, penuh: true, harian: c.harianRp, apresiasi: c.apresiasi, biaya: R.BIAYA };
+  if (hb >= R.HARI) return { hb: hb, hl: hl, penuh: true, harian: c.harianRp, apresiasi: c.apresiasi, biaya: bulanRp };
   const apre = medis && hb > 0 && hl === hb ? Math.round(R.APRESIASI * hb / R.HARI) : 0;
-  return { hb: hb, hl: hl, penuh: false, harian: R.HARIAN * hl, apresiasi: apre, biaya: Math.round(R.BIAYA * hb / R.HARI) };
+  return { hb: hb, hl: hl, penuh: false, harian: R.HARIAN * hl, apresiasi: apre, biaya: Math.round(bulanRp * hb / R.HARI) };
 }
 
 function renderTPR() {
@@ -1994,7 +2016,9 @@ function renderTPR() {
     p = st.periode.slice().reverse().find(x => x.tanggal <= today && tprBulan(st, x, today).akhir >= today) || st.periode[st.periode.length - 1];
   }
   t.pid = p ? p.kunci : '';
-  const c = p ? tprBulan(st, p, today) : null;
+  const biaya = tprBiaya(f);
+  const c = p ? tprBulan(st, p, today, biaya) : null;
+  const tumpang = !!(p && st.tumpang[p.kunci]);
   const prAktif = st.pr.filter(x => x.status === 'aktif'), prTutup = st.pr.filter(x => x.status === 'tutup');
   const rep = CD && CD.reports && CD.reports[0] && CD.reports[0].state;
   const langkah = rep && rep.langkah ? String(rep.langkah) : '';
@@ -2005,7 +2029,8 @@ function renderTPR() {
   const jedaPakai = st.jeda.filter(j => j.tipe === 'jeda').reduce((s, j) => s + j.n, 0);
 
   const periodeCard = `<div class="card"><div class="card-title">Bulan Program</div>
-    ${st.bad ? '<p class="stat-s" role="alert">Ada catatan lama dengan tanggal rusak; baris itu dilewati.</p>' : ''}
+    ${st.rusak.length ? `<div role="alert"><p class="stat-s">Ada catatan lama dengan tanggal rusak; baris itu tidak dihitung. Hapus untuk membersihkan:</p>${st.rusak.map(r => `<div class="tpr-pr"><b>${esc(r.jenis === 'periode' ? 'Bulan program' : 'Hari tidak aktif')}</b> tanggal "${esc(r.tanggal)}" <button type="button" class="xbtn" data-act="hapusRusak" data-jenis="${esc(r.jenis)}" data-kunci="${esc(r.kunci)}" aria-label="Hapus catatan rusak ${esc(r.tanggal)}">hapus</button></div>`).join('')}</div>` : ''}
+    ${tumpang ? '<p class="stat-s" role="alert"><b>Bulan ini beririsan dengan bulan lain</b> (data lama): hari yang sama bisa terhitung dua kali, jadi rekap uang ditahan. Hapus atau koreksi salah satu bulan yang beririsan.</p>' : ''}
     ${p ? `<div class="rk-bar"><label class="stat-l" for="tpr-pid">Bulan</label><select class="inp" id="tpr-pid" data-tf="pid" style="width:auto">${st.periode.map((x, i) => {
       const cx = tprBulan(st, x, today);
       return `<option value="${esc(x.kunci)}" ${x.kunci === t.pid ? 'selected' : ''}>Bulan ${i + 1} · ${esc(tprD(x.tanggal))} – ${esc(tprD(cx.akhir))}</option>`;
@@ -2036,11 +2061,11 @@ function renderTPR() {
   if (c) {
     if (bt < p.tanggal) berhenti = '<p class="stat-s">Tanggal berhenti sebelum hari ke-1 bulan ini.</p>';
     else {
-      const b = tprBerhenti(c, bt, f.bAlasan === 'medis');
-      berhenti = `<p class="stat-s" role="status">Hari berjalan ${b.hb}, hari lapor ${b.hl}.${b.penuh ? ' Sudah ' + R.HARI + ' hari: bulan dihitung selesai penuh (Pasal 4).' : ` Biaya bulan berjalan ${rupiah(b.biaya)}.`} Pengembalian harian ${rupiah(b.harian)}${f.bAlasan === 'medis' || b.penuh ? ` + Apresiasi ${rupiah(b.apresiasi)}` : ' (Apresiasi tidak diberikan)'} = <b>${rupiah(b.harian + b.apresiasi)}</b>. Keputusan uang tetap di Coach.</p>`;
+      const b = tprBerhenti(c, bt, f.bAlasan === 'medis', biaya);
+      berhenti = `<p class="stat-s" role="status">Hari berjalan ${b.hb}, hari lapor ${b.hl}.${b.penuh ? ' Sudah ' + R.HARI + ' hari: bulan dihitung selesai penuh (Pasal 4).' : ` Biaya bulan berjalan ${rupiah(b.biaya)} (dasar ${biaya === R.BIAYA ? 'biaya reguler' : 'nilai bulan prabayar'} ${rupiah(biaya)}).`} Pengembalian harian ${rupiah(b.harian)}${f.bAlasan === 'medis' || b.penuh ? ` + Apresiasi ${rupiah(b.apresiasi)}` : ' (Apresiasi tidak diberikan)'} = <b>${rupiah(b.harian + b.apresiasi)}</b>. Keputusan uang tetap di Coach.</p>`;
     }
   }
-  const hitungCard = c ? `<div class="card"><div class="card-title">Pengembalian Bulan Ini · Rekap Bantu</div>
+  const hitungCard = c && tumpang ? '<div class="card"><div class="card-title">Pengembalian Bulan Ini · Rekap Bantu</div><p class="stat-s">Rekap ditahan: bulan ini beririsan dengan bulan lain.</p></div>' : c ? `<div class="card"><div class="card-title">Pengembalian Bulan Ini · Rekap Bantu</div>
     <div class="grid">
       ${stat('Hari lapor lengkap', c.hariLapor, '/ ' + R.HARI, `${c.berjalan} hari aktif sudah berjalan`)}
       ${stat('Harian', rupiah(c.harianRp), '', `${c.hariLapor} × ${rupiah(R.HARIAN)} (maks. ${rupiah(R.HARI * R.HARIAN)})`)}
@@ -2049,9 +2074,11 @@ function renderTPR() {
     </div>
     <div class="q-h" style="margin-top:12px"><b>Rekap bulan</b> (dikirim paling lambat ${esc(tprD(c.rekapPaling))}, ${R.REKAP_HARI} hari setelah bulan berakhir ${esc(tprD(c.akhir))}${c.selesai ? '' : '; bulan belum berakhir'}).<br>
       Hari dihitung (${c.hariLapor}): ${c.days.filter(d => d.lapor).map(d => esc(tprShort(d.tgl))).join(', ') || '–'}.<br>
-      Hari follow up terlewat karena Coach: ${c.fuN ? `${c.fuN} hari (${c.days.filter(d => d.fu).map(d => esc(tprShort(d.tgl))).join(', ')}); perpanjangan ${c.fuPerpanjang} hari, penggantian uang ${c.fuUang} hari = ${rupiah(c.fuRp)}` : '0'}.
+      Hari follow up terlewat karena Coach (pilihan Klien sementara sampai batas keberatan rekap): ${c.fuN ? `${c.fuN} hari (${c.days.filter(d => d.fu).map(d => esc(tprShort(d.tgl))).join(', ')}); perpanjangan ${c.fuPerpanjang} hari, penggantian uang ${c.fuUang} hari = ${rupiah(c.fuRp)}` : '0'}.
+      ${c.fuTunggu ? `<br>${c.fuTunggu} follow up baru bisa dihitung setelah 23.59 WIB keesokan harinya.` : ''}
       ${c.tdkHitung ? `<br>Catatan lapor pada ${c.tdkHitung} hari tidak aktif tidak dihitung.` : ''}</div>
     <div class="tpr-row" style="margin-top:12px">
+      <div><label class="stat-l" for="tpr-nbulan">Nilai bulan untuk hitungan biaya (isi bila prabayar, sesuai invoice)</label><input class="inp" id="tpr-nbulan" type="text" inputmode="numeric" data-tf="nilaiBulan" value="${esc(f.nilaiBulan || '')}" placeholder="kosong = ${esc(rupiah(R.BIAYA))}"></div>
       <div><label class="stat-l" for="tpr-btgl">Hitung bila berhenti pada tanggal</label><input class="inp" id="tpr-btgl" type="date" data-tf="bTgl" value="${esc(f.bTgl || today)}"></div>
       <div><label class="stat-l" for="tpr-balasan">Alasan</label><select class="inp" id="tpr-balasan" data-tf="bAlasan"><option value="sukarela" ${f.bAlasan === 'medis' ? '' : 'selected'}>Kemauan sendiri (Pasal 6 ayat 3)</option><option value="medis" ${f.bAlasan === 'medis' ? 'selected' : ''}>Medis / di luar kendali (ayat 4)</option></select></div>
     </div>
@@ -2078,7 +2105,7 @@ function renderTPR() {
 
   const sudah = !!(dateOk && st.lapor[f.tanggal]);
   const catatCard = `<div class="card"><div class="card-title">Catat Laporan Harian</div>
-    <p class="stat-s">Satu hari dihitung bila Klien melaporkan semua tugas harian hari itu paling lambat 23.59 WIB hari itu. Catat hanya yang memenuhi syarat itu; hari tanpa catatan tidak dihitung.</p>
+    <p class="stat-s">Satu hari dihitung bila Klien melaporkan semua tugas harian hari itu paling lambat 23.59 WIB hari itu. Selama Coach belum memberi tugas harian, kabar singkat Klien hari itu juga dihitung (Pasal 5 ayat 6). Catat hanya yang memenuhi syarat itu; hari tanpa catatan tidak dihitung.</p>
     <div class="tpr-row">
       <div><label class="stat-l" for="tpr-tgl">Tanggal</label><input class="inp" id="tpr-tgl" type="date" data-tf="tanggal" max="${esc(today)}" value="${esc(f.tanggal)}"></div>
       <div style="flex:1;min-width:200px"><label class="stat-l" for="tpr-teks">Catatan (maks. 1 kalimat)</label><input class="inp" id="tpr-teks" data-tf="teks" maxlength="200" value="${esc(f.teks != null ? f.teks : (dateOk && st.catatan[f.tanggal]) || '')}"></div>
@@ -2090,7 +2117,7 @@ function renderTPR() {
   </div>`;
 
   const fuCard = c ? `<div class="card"><div class="card-title">Follow Up Terlewat (Coach)</div>
-    <p class="stat-s">Pasal 5 ayat 6: terlewat bila sampai 23.59 WIB keesokan harinya Coach tidak menanggapi laporan atau tidak mengirim pengecekan. Laporan Klien hari itu tetap dihitung. Klien memilih perpanjangan 1 hari atau penggantian uang ${rupiah(R.BIAYA)} × hari / ${R.HARI}; bila belum memilih berlaku penggantian uang.</p>
+    <p class="stat-s">Pasal 5 ayat 6: terlewat bila sampai 23.59 WIB keesokan harinya Coach tidak menanggapi laporan atau tidak mengirim pengecekan. Laporan Klien hari itu tetap dihitung. Baru bisa dicatat setelah 23.59 WIB keesokan harinya. Klien memilih perpanjangan 1 hari atau penggantian uang ${rupiah(biaya)} × hari / ${R.HARI}; bila belum memilih berlaku penggantian uang.</p>
     <div class="tpr-row">
       <div><label class="stat-l" for="tpr-futgl">Tanggal (ikut kolom Tanggal di atas)</label><input class="inp" id="tpr-futgl" type="date" value="${esc(f.tanggal)}" disabled></div>
       <div><label class="stat-l" for="tpr-fupilih">Pilihan Klien</label><select class="inp" id="tpr-fupilih" data-tf="fuPilih">${Object.keys(TPR_FU).map(k => `<option value="${k}" ${(f.fuPilih || (dateOk && st.fu[f.tanggal]) || 'terlewat') === k ? 'selected' : ''}>${esc(TPR_FU[k])}</option>`).join('')}</select></div>
@@ -2136,6 +2163,8 @@ function renderTPR() {
   }
 }
 
+function tprPaint(t) { if (TPR === t && TAB === 'pr' && CUR === t.cid) renderTPR(); }
+
 function tprInput(e) {
   if (TAB !== 'pr' || !TPR || TPR.cid !== CUR || TPR.busy) return;
   const k = e.target.dataset && e.target.dataset.tf;
@@ -2144,7 +2173,7 @@ function tprInput(e) {
   TPR.f[k] = e.target.value;
   if (e.type !== 'change') return;
   if (k === 'tanggal') { delete TPR.f.teks; delete TPR.f.fuPilih; renderTPR(); }
-  else if (k === 'bTgl' || k === 'bAlasan') renderTPR();
+  else if (k === 'bTgl' || k === 'bAlasan' || k === 'nilaiBulan') renderTPR();
 }
 
 /* Simpan satu catatan. Klien ditentukan dari state form yang dimuat (TPR.cid), bukan dari CUR,
@@ -2191,13 +2220,13 @@ async function tprClick(e) {
       const np = tprState(t.rows).periode.filter(x => x.tanggal === mulai).pop();
       if (np) t.pid = np.kunci;
       delete f.mulaiBaru;
-      if (TPR === t) renderTPR();
+      tprPaint(t);
     } else f.mulaiBaru = mulai;
     return;
   }
   if (act === 'hapusPeriode') {
     if (!pid || !confirm('Hapus bulan program ini? Catatan harian tetap tersimpan.')) return;
-    if (await tprSave({ jenis: 'periode', kunci: pid, status: 'hapus' })) { t.pid = ''; if (TPR === t) renderTPR(); }
+    if (await tprSave({ jenis: 'periode', kunci: pid, status: 'hapus' })) { t.pid = ''; tprPaint(t); }
     return;
   }
   if (act === 'tambahOff') {
@@ -2205,9 +2234,15 @@ async function tprClick(e) {
     if (!TPR_OFF[tipe]) return warn('Jenis tidak valid.');
     if (!tprValid(tgl)) return warn('Isi tanggal mulai yang valid.');
     if (!/^\d{1,3}$/.test(n) || +n < 1) return warn('Isi jumlah hari (angka bulat, minimal 1).');
+    if (st.jeda.some(j => j.kunci === tgl)) return warn('Sudah ada hari tidak aktif yang mulai tanggal itu. Hapus dulu atau pilih tanggal mulai lain.');
     if (tipe === 'jeda' && +n > TPR_RULES.JEDA_MAKS) return warn('Jeda maksimal ' + TPR_RULES.JEDA_MAKS + ' hari.');
-    if (await tprSave({ jenis: 'jeda', status: tipe, tanggal: tgl, nilai: +n })) { delete f.offTgl; delete f.offN; if (TPR === t) renderTPR(); }
+    if (await tprSave({ jenis: 'jeda', status: tipe, tanggal: tgl, nilai: +n })) { delete f.offTgl; delete f.offN; tprPaint(t); }
     else { f.offTipe = tipe; f.offTgl = tgl; f.offN = n; }
+    return;
+  }
+  if (act === 'hapusRusak') {
+    if (!confirm('Hapus catatan lama yang tanggalnya rusak?')) return;
+    await tprSave({ jenis: b.dataset.jenis, kunci: b.dataset.kunci, status: 'hapus' });
     return;
   }
   if (act === 'hapusOff') {
@@ -2218,7 +2253,9 @@ async function tprClick(e) {
   if (act === 'tambahPr') {
     const txt = val('prBaru');
     if (!txt) return warn('Isi PR dulu.');
-    if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today })) { delete f.prBaru; if (TPR === t) renderTPR(); }
+    /* ID operasi tetap selama isi sama: retry setelah respons hilang tidak membuat PR kedua */
+    if (!t.prReq || t.prReq.txt !== txt) t.prReq = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), txt: txt };
+    if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today, reqId: t.prReq.id })) { delete f.prBaru; t.prReq = null; tprPaint(t); }
     else f.prBaru = txt;
     return;
   }
@@ -2250,16 +2287,17 @@ async function tprClick(e) {
     if (tgl > today) return warn('Tanggal tidak boleh di masa depan.');
     const teks = val('teks').replace(/\s+/g, ' ');
     if ((teks.match(/[.!?](\s|$)/g) || []).length > 1) return warn('Catatan maksimal 1 kalimat.');
-    if (await tprSave({ jenis: 'harian', tanggal: tgl, prNo: 0, status: 'ya', teks: teks })) { delete f.teks; if (TPR === t) renderTPR(); }
+    if (await tprSave({ jenis: 'harian', tanggal: tgl, prNo: 0, status: 'ya', teks: teks })) { delete f.teks; tprPaint(t); }
     else f.teks = teks;
     return;
   }
   if (act === 'simpanFu' || act === 'hapusFu') {
     if (!tprValid(tgl)) return warn('Isi tanggal yang valid.');
     if (act === 'hapusFu') { await tprSave({ jenis: 'fu', tanggal: tgl, status: 'hapus' }); return; }
+    if (tprDay(tgl, 2) > today) return warn('Follow up baru bisa dicatat terlewat setelah 23.59 WIB keesokan harinya (' + tprD(tprDay(tgl, 1)) + ').');
     const pilih = val('fuPilih') || 'terlewat';
     if (!TPR_FU[pilih]) return warn('Pilihan tidak valid.');
-    if (await tprSave({ jenis: 'fu', tanggal: tgl, status: pilih })) { delete f.fuPilih; if (TPR === t) renderTPR(); }
+    if (await tprSave({ jenis: 'fu', tanggal: tgl, status: pilih })) { delete f.fuPilih; tprPaint(t); }
     return;
   }
 }

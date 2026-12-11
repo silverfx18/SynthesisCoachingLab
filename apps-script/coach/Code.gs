@@ -240,7 +240,7 @@ function saveAiAnalysis(clientId, text) {
  * Satu baris = satu kejadian (log append-only); nilai terakhir per (jenis, kunci) yang berlaku.
  * jenis (tulis):
  *   periode  kunci=periodeId        tanggal=hari aktif ke-1 bulan program, status aktif|hapus
- *   pr       kunci=nomor PR         teks=isi tugas, tanggal=mulai, status aktif|tutup|hapus
+ *   pr       kunci=nomor PR         teks=isi tugas, tanggal=mulai, status aktif|tutup|hapus; reqId=id operasi (retry idempoten)
  *   harian   kunci=tanggal|0        status ya (lapor lengkap tepat waktu)|hapus, teks=catatan
  *   jeda     kunci=tanggal mulai    nilai=jumlah hari, status jeda|medis|fm|hapus
  *   fu       kunci=tanggal          follow up terlewat karena Coach: terlewat|perpanjang|uang|hapus
@@ -280,8 +280,8 @@ function saveTracker(clientId, e) {
     const ss = openSS_();
     const last = prLatest_(clientId);   // keadaan terkini di dalam lock
     const aktif = (j, k) => !!last[j + '#' + k] && last[j + '#' + k].status !== 'hapus';
-    const periodes = Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'periode' && r.status !== 'hapus');
-    const jedaAktif = () => Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'jeda' && r.status !== 'hapus');
+    const periodes = Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'periode' && r.status !== 'hapus' && prDateOk_(r.tanggal));   /* baris lama bertanggal rusak dilewati; koreksi lewat hapus */
+    const jedaAktif = () => Object.keys(last).map(k => last[k]).filter(r => r.jenis === 'jeda' && r.status !== 'hapus' && prDateOk_(r.tanggal) && r.nilai >= 1 && r.nilai <= 400);
     if (jenis === 'periode') {
       if (hapus) {
         if (!aktif('periode', kunci)) throw new Error('Bulan program tidak ditemukan.');
@@ -292,13 +292,18 @@ function saveTracker(clientId, e) {
         if (!kunci) kunci = now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
         if (!isPid(kunci)) throw new Error('Bulan program tidak valid.');
         const baru = periodes.filter(p => p.kunci !== kunci).map(p => p.tanggal).concat([tanggal]);
-        if (!prSpansOk_(baru, prOff_(jedaAktif()))) throw new Error('Bulan program beririsan dengan bulan lain. Mulai bulan baru setelah hari aktif ke-30 bulan sebelumnya.');
+        if (!prSpansOk_(baru, prOff_(jedaAktif()))) throw new Error('Bulan program beririsan dengan bulan lain. Mulai bulan baru setelah hari aktif ke-30 bulan sebelumnya, atau koreksi bulan lama yang beririsan.');
       }
       periodeId = kunci; teks = '';
     } else if (jenis === 'pr') {
       if (!kunci) {
-        const nos = readSheet_(PR_SHEET).filter(r => String(r.clientId) === clientId && String(r.jenis) === 'pr').map(r => parseInt(r.prNo, 10) || 0);
-        kunci = String(Math.max(0, ...nos) + 1);
+        const reqId = String(e.reqId || '');
+        if (!/^[a-z][a-z0-9]{7,23}$/.test(reqId)) throw new Error('ID permintaan tidak valid.');
+        const mine = readSheet_(PR_SHEET).filter(r => String(r.clientId) === clientId && String(r.jenis) === 'pr');
+        if (mine.some(r => String(r.reqId) === reqId)) return trackerRows_(clientId);   /* retry operasi yang sudah tersimpan */
+        row.reqId = "'" + reqId;
+        const nos = mine.map(r => parseInt(r.prNo, 10) || 0);
+        kunci = String(nos.reduce((m, n) => Math.max(m, n), 0) + 1);
       } else if (!aktif('pr', kunci)) throw new Error('PR tidak ditemukan.');
       if (!/^\d{1,4}$/.test(kunci)) throw new Error('Nomor PR tidak valid.');
       if (!teks && !hapus) throw new Error('Isi PR wajib diisi.');
@@ -308,7 +313,9 @@ function saveTracker(clientId, e) {
       prNo = +(e.prNo || 0);
       if (!prDateOk_(tanggal)) throw new Error('Tanggal wajib diisi.');
       if (hapus) {
-        if (!aktif('harian', tanggal + '|' + prNo)) throw new Error('Catatan tidak ditemukan.');
+        /* Pembatalan per tanggal (kunci tanggal|0) sah juga atas catatan lama per PR */
+        const adaLama = Object.keys(last).some(k => last[k].jenis === 'harian' && last[k].status !== 'hapus' && k.indexOf('harian#' + tanggal + '|') === 0);
+        if (!aktif('harian', tanggal + '|' + prNo) && !(prNo === 0 && adaLama)) throw new Error('Catatan tidak ditemukan.');
       } else {
         if (prNo !== 0) throw new Error('Laporan harian dicatat per tanggal, bukan per PR.');
         prDayOk_(tanggal, today, periodes, jedaAktif());
@@ -317,7 +324,10 @@ function saveTracker(clientId, e) {
     } else if (jenis === 'fu') {
       if (!prDateOk_(tanggal)) throw new Error('Tanggal wajib diisi.');
       if (hapus) { if (!aktif('fu', tanggal)) throw new Error('Catatan tidak ditemukan.'); }
-      else prDayOk_(tanggal, today, periodes, jedaAktif());
+      else {
+        prDayOk_(tanggal, today, periodes, jedaAktif());
+        if (prAdd_(tanggal, 2) > today) throw new Error('Follow up baru bisa dicatat terlewat setelah pukul 23.59 WIB keesokan harinya (' + prAdd_(tanggal, 1) + ').');
+      }
       kunci = tanggal; teks = '';
     } else if (jenis === 'jeda') {
       if (hapus) {
@@ -331,6 +341,7 @@ function saveTracker(clientId, e) {
         if (nilai > (status === 'jeda' ? PR_JEDA_MAKS : 365)) throw new Error('Jumlah hari melebihi batas.');
         if (!periodes.length || tanggal < periodes.map(p => p.tanggal).sort()[0]) throw new Error('Hari tidak aktif harus jatuh setelah bulan program dimulai.');
         kunci = tanggal;
+        if (aktif('jeda', kunci)) throw new Error('Sudah ada hari tidak aktif yang mulai tanggal itu. Hapus dulu atau pilih tanggal mulai lain.');
         const lain = jedaAktif().filter(r => r.kunci !== kunci);
         const pakai = lain.filter(r => r.status === 'jeda' || r.status === '').reduce((s, r) => s + (+r.nilai || 0), 0);
         if (status === 'jeda' && pakai + nilai > PR_JEDA_MAKS) throw new Error('Total jeda maksimal ' + PR_JEDA_MAKS + ' hari selama program (terpakai ' + pakai + ').');
@@ -380,7 +391,7 @@ function prOff_(list) {
   const off = {};
   list.forEach(r => {
     const n = Math.min(+r.nilai || 0, 400);
-    if (!r.tanggal) return;
+    if (!prDateOk_(r.tanggal)) return;
     for (let i = 0; i < n; i++) { const t = prAdd_(r.tanggal, i); if (!off[t]) off[t] = r.status || 'jeda'; }
   });
   return off;
@@ -407,8 +418,9 @@ function prDayOk_(tgl, today, periodes, jedaList) {
   if (tgl > today) throw new Error('Tanggal tidak boleh di masa depan.');
   const off = prOff_(jedaList);
   if (off[tgl]) throw new Error('Tanggal itu hari jeda / jeda medis / di luar kendali, tidak dihitung.');
-  const ok = periodes.some(p => p.tanggal <= tgl && tgl <= prEnd_(p.tanggal, off));
-  if (!ok) throw new Error('Tanggal di luar bulan program.');
+  const n = periodes.filter(p => p.tanggal <= tgl && tgl <= prEnd_(p.tanggal, off)).length;
+  if (!n) throw new Error('Tanggal di luar bulan program.');
+  if (n > 1) throw new Error('Tanggal itu masuk lebih dari satu bulan program (data lama beririsan). Koreksi bulan program dulu.');
 }
 
 function trackerRows_(clientId) {
