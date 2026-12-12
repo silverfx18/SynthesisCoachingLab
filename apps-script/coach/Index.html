@@ -486,7 +486,9 @@ document.addEventListener('keydown', e => {
 let OPEN_GEN = 0;
 /* Urutan pembacaan data klien: hasil baca yang lebih lama tidak boleh menimpa yang lebih baru. */
 let READ_SEQ = 0, READ_APPLIED = 0;
-const BUSY = {};   /* operasi simpan yang sedang berjalan: nama -> generasi pemiliknya */
+const BUSY = {};
+/* Pembanding tunggal: apakah isi editor saat ini masih sama dengan snapshot yang DIKIRIM (string/JSON)? */
+const unchangedSince = (cur, sent) => (typeof sent === 'string' && typeof cur === 'string' ? cur === sent : JSON.stringify(cur) === sent);   /* operasi simpan yang sedang berjalan: nama -> generasi pemiliknya */
 const isBusy = k => BUSY[k] === OPEN_GEN;
 /* Baca data klien dan pasang ke CD hanya bila klien dan generasi masih sama.
    Mengembalikan CD terkini (bisa hasil baca yang lebih baru), atau null bila konteks sudah berganti. */
@@ -998,7 +1000,7 @@ async function saveSesi() {
     const d = await readCD(cid, gen);
     loadClients();
     if (!d || gen !== OPEN_GEN) { lateRefresh(cid); return; }   /* klien dibuka ulang: form ini milik instans lain */
-    if (JSON.stringify(SA) === snap) {
+    if (unchangedSince(SA, snap)) {
       DIRTY = false;
       if ($('saveMsg')) $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt);
     } else if ($('saveMsg')) $('saveMsg').textContent = 'Ada perubahan belum disimpan (versi sebelumnya sudah tersimpan ' + fmtDate(res.savedAt) + ')';
@@ -1311,12 +1313,13 @@ function mdLite(t) {
 function aiInfoHtml(c, a) {
   return `Terakhir disalin ke Claude: <b>${c.aiSentAt ? esc(fmtDate(c.aiSentAt)) : 'belum pernah'}</b> · Hasil terakhir ditempel: <b>${a ? esc(fmtDate(a.submittedAt)) : 'belum ada'}</b>`;
 }
+function aiShownHtml(a) { return a ? `<div class="ai-text" style="margin-bottom:12px">${mdLite(a.data.analisis)}</div>` : ''; }
 function aiCardHtml() {
   const a = CD.ai[0];
   const c = CLIENTS.find(x => x.clientId === CUR) || {};
   return `<div class="card"><div class="card-title">Analisis AI (Claude)</div>
     <p class="stat-s" id="aiInfo" style="margin-bottom:10px">${aiInfoHtml(c, a)}</p>
-    ${a ? `<div class="ai-text" style="margin-bottom:12px">${mdLite(a.data.analisis)}</div>` : ''}
+    <div id="aiShown">${aiShownHtml(a)}</div>
     <details class="no-print" ${a ? '' : 'open'}><summary>Tempel hasil analisis Claude</summary><div class="ans">
       <p class="stat-s" style="margin:6px 0 8px">1) Klik <b>🤖 Salin untuk Claude</b> di atas → paste ke Claude. 2) Salin jawaban Claude → tempel di sini → Simpan. Baca & koreksi dulu sebelum disimpan, ini tetap keputusan coach.</p>
       <textarea class="inp" id="aiPaste" style="min-height:140px" placeholder="Tempel jawaban Claude di sini…"></textarea>
@@ -1337,10 +1340,17 @@ function bindAiCard() {
       const d = await readCD(cid, gen);
       await loadClients();
       if (!d || gen !== OPEN_GEN) { lateRefresh(cid); return; }
-      if (TAB !== tab) return;
+      if (TAB !== tab || !$('aiPaste')) return;
       if (BUSY.ai === gen) delete BUSY.ai;
-      renderRingkasanKeep(null, t);
-      if ($('aiPaste') && $('aiPaste').value.trim() && $('aiMsg')) $('aiMsg').textContent = 'Ada perubahan belum disimpan (analisis sebelumnya sudah tersimpan)';
+      /* Hanya kartu AI dan flag yang diperbarui: editor Profil (DOM, baseline, instans) dan drafnya tidak digambar ulang */
+      const c = CLIENTS.find(x => x.clientId === cid);
+      if ($('aiInfo') && c) $('aiInfo').innerHTML = aiInfoHtml(c, CD.ai[0]);
+      if ($('aiShown')) $('aiShown').innerHTML = aiShownHtml(CD.ai[0]);
+      if ($('flagBody')) $('flagBody').innerHTML = flagsHtml();
+      if (unchangedSince($('aiPaste').value.trim(), t)) {   /* editor sama dengan yang dikirim: kosongkan */
+        $('aiPaste').value = '';
+        if ($('aiMsg')) $('aiMsg').textContent = 'Tersimpan ✓';
+      } else if ($('aiMsg')) $('aiMsg').textContent = 'Ada perubahan belum disimpan (analisis sebelumnya sudah tersimpan)';
     } catch (e) { if (gen === OPEN_GEN && $('aiMsg')) $('aiMsg').textContent = 'Gagal: ' + (e.message || e); }
     finally { if (BUSY.ai === gen) delete BUSY.ai; if (gen === OPEN_GEN && $('btnAiSave')) $('btnAiSave').disabled = false; }
   });
@@ -1665,7 +1675,7 @@ async function saveMeas() {
     const d = await readCD(cid, gen);
     await loadClients();
     if (!d || gen !== OPEN_GEN) { lateRefresh(cid); return; }   /* klien dibuka ulang: draf instans itu tidak disentuh */
-    if (JSON.stringify(MF) !== snap) {   /* isian baru diketik selama menyimpan: pertahankan */
+    if (!unchangedSince(MF, snap)) {   /* isian baru diketik selama menyimpan: pertahankan */
       if ($('mMsg')) $('mMsg').textContent = 'Ada isian baru yang belum disimpan (isian sebelumnya sudah tersimpan).';
       return;
     }
@@ -1898,7 +1908,7 @@ async function rkSave() {
     const r = await writeApi('saveReport', cid, { nama: clientName(), state: cloneJ(RK) });
     const d = await readCD(cid, gen);
     if (!d || gen !== OPEN_GEN) { lateRefresh(cid); return; }   /* klien dibuka ulang: draf instans itu tidak disentuh */
-    if (JSON.stringify(RK) !== snap) {   /* draf berubah setelah dikirim: tetap belum tersimpan */
+    if (!unchangedSince(RK, snap)) {   /* draf berubah setelah dikirim: tetap belum tersimpan */
       if ($('rkMsg')) $('rkMsg').textContent = 'Ada perubahan belum disimpan (versi sebelumnya sudah tersimpan ' + fmtDate(r.savedAt) + ')';
       return;
     }
