@@ -68,11 +68,7 @@ function getClientData(clientId) {
     .filter(r => String(r.clientId) === clientId)
     .map(toRecord_)
     .sort((a, b) => String(a.data.tanggalUkur).localeCompare(String(b.data.tanggalUkur)));
-  out.reports = readSheet_(REPORT_SHEET)
-    .filter(r => String(r.clientId) === clientId)
-    .map(toRecord_)
-    .reverse()
-    .slice(0, 5);
+  out.reports = reportList_(clientId).slice(0, 5);
   const k = readSheet_(CLIENT_SHEET).filter(r => String(r.clientId) === clientId)[0] || {};
   out.profile = { nama: String(k.nama || '') };
   PROFILE_FIELDS.forEach(f => { out.profile[f] = k['profil_' + f] instanceof Date ? iso_(k['profil_' + f]).slice(0, 10) : String(k['profil_' + f] || ''); }); // tanggal sudah dirapikan di readSheet_
@@ -141,39 +137,120 @@ function saveMeasurement(clientId, m) {
   return { ok: true, id: id };
 }
 
-// Report untuk klien (laporan setelah sesi). Setiap simpan = versi baru; isi lengkap di _state.
+// Daftar versi report aktif milik satu klien, terbaru dulu. Tiap baris punya id unik (kolom rid).
+// Baris lama tanpa rid memakai id "L"+submittedAt; bila dua baris lama kembar, keduanya tidak bisa direvisi.
+function reportRows_(clientId) {
+  const rows = readSheet_(REPORT_SHEET).filter(r => String(r.clientId) === clientId);
+  const seen = {}, total = {};
+  rows.forEach(r => { if (!r.rid) { const k = 'L' + iso_(r.submittedAt); total[k] = (total[k] || 0) + 1; } });
+  return rows.map((r, i) => {
+    let id = r.rid ? String(r.rid) : 'L' + iso_(r.submittedAt), can = true;
+    if (!r.rid) {
+      const base = id; seen[base] = (seen[base] || 0) + 1;
+      if (total[base] > 1) { id = base + '~' + seen[base]; can = false; }   // kembar: id tampilan unik, tidak bisa direvisi
+    }
+    return { row: r, id: id, canRevise: can, pos: i };
+  });
+}
+// Versi aktif, terbaru dulu: urut waktu simpan (bukan urutan baris sheet), tie-breaker posisi baris
+function reportList_(clientId) {
+  const all = reportRows_(clientId);
+  const replaced = {};
+  all.forEach(x => { if (x.row.replaces) replaced[String(x.row.replaces)] = true; });
+  return all.filter(x => !replaced[x.id]).sort((a, b) => {
+    const ta = iso_(a.row.submittedAt), tb = iso_(b.row.submittedAt);
+    return ta < tb ? 1 : ta > tb ? -1 : b.pos - a.pos;
+  }).map(reportRecord_);
+}
+
+// Report untuk klien (laporan setelah sesi). Setiap simpan = baris baru (append-only); isi lengkap di _state.
+// payload.replaces (opsional) = id (kolom rid) versi yang diedit: baris baru menjadi revisinya, baris lama tetap tersimpan.
+function saveReport(clientId, payload) {
+  assertCoach_();
+  clientId = checkId_(clientId);
+  payload = payload || {};
+  const st = Object.assign({}, payload.state || {});
+  ['tanggalReport', 'ukurTanggal'].forEach(k => { if (st[k] && !ymdOk_(String(st[k]).slice(0, 10))) throw new Error('Tanggal ' + k + ' tidak valid (YYYY-MM-DD, tanggal kalender nyata).'); });
+  const json = JSON.stringify(st);
+  if (json.length > MAX_RAW) throw new Error('Report terlalu panjang (maks. ±45.000 karakter).');
+  let replaces = String(payload.replaces || '').slice(0, 60);
+  // opId = penanda operasi dari browser: retry setelah respons hilang mengembalikan hasil awal, bukan baris ganda
+  const opId = String(payload.opId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  let metaError = '';
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  let row, now;
+  try {
+    const ss = openSS_();
+    const mine = reportRows_(clientId);
+    if (opId) {
+      const dup = mine.filter(x => String(x.row.opId || '') === opId)[0];
+      if (dup) return { ok: true, id: dup.id, savedAt: iso_(dup.row.submittedAt), replaced: !!dup.row.replaces, metaError: '', dedup: true, report: reportRecord_(dup) };
+    }
+    if (replaces) {
+      const target = mine.filter(x => x.id === replaces)[0];
+      if (!target) throw new Error('Versi yang diedit tidak ditemukan atau sudah diperbarui. Muat ulang daftar versi.');
+      if (!target.canRevise) throw new Error('Versi lama ini tidak punya penanda unik; simpan sebagai versi baru.');
+      if (mine.some(x => String(x.row.replaces || '') === replaces)) throw new Error('Versi ini sudah diperbarui di tempat lain. Muat ulang lalu buka versi terbaru.');
+      // Baris lama tanpa rid diberi rid permanen sebelum dipakai sebagai target (ID tidak berubah bila ada duplikat legacy kemudian)
+      if (!target.row.rid) replaces = stampRid_(ss, clientId, iso_(target.row.submittedAt));
+    }
+    // Waktu diambil setelah lock dipegang dan selalu lebih besar dari versi klien ini yang sudah ada: urutan = urutan commit
+    now = new Date();
+    const maxT = mine.reduce((m, x) => Math.max(m, new Date(iso_(x.row.submittedAt)).getTime() || 0), 0);
+    if (now.getTime() <= maxT) now = new Date(maxT + 1);
+    row = {
+      submittedAt: now, clientId: "'" + clientId, nama: clean_(payload.nama),
+      rid: "'" + Utilities.getUuid(),
+      tanggalReport: "'" + String(st.tanggalReport || '').slice(0, 10),
+      ukurTanggal: "'" + String(st.ukurTanggal || '').slice(0, 10),
+      coreProblem: clean_(String(st.coreProblem || '').slice(0, 1000)),
+      _state: "'" + json
+    };
+    if (opId) row.opId = "'" + opId;
+    if (replaces) row.replaces = "'" + replaces;
+    appendObject_(ss, REPORT_SHEET, row);
+    try { setClientField_(ss, clientId, 'reportAt', now); } catch (e) { metaError = String(e.message || e); }
+  } finally {
+    // Pastikan penulisan terlihat oleh eksekusi berikutnya sebelum lock dilepas
+    try { SpreadsheetApp.flush(); } finally { lock.releaseLock(); }
+  }
+  const id = String(row.rid).slice(1);
+  return {
+    ok: true, id: id, savedAt: iso_(now), replaced: !!replaces, metaError: metaError,
+    report: { id: id, canRevise: true, submittedAt: iso_(now), raw: null, state: st,
+      data: { nama: String(payload.nama || '').slice(0, 200), tanggalReport: st.tanggalReport, ukurTanggal: st.ukurTanggal, coreProblem: String(st.coreProblem || '').slice(0, 1000) } }
+  };
+}
+
+function reportRecord_(x) {
+  const rec = toRecord_(x.row);
+  rec.id = x.id; rec.canRevise = x.canRevise;
+  delete rec.data.rid; delete rec.data.replaces; delete rec.data.opId;
+  return rec;
+}
+
+// Beri rid permanen pada satu baris report lama (hanya mengisi kolom rid; isi baris tidak berubah)
+function stampRid_(ss, clientId, ts) {
+  const sh = ss.getSheetByName(REPORT_SHEET);
+  const headers = ensureHeaders_(sh, ['rid']);
+  const values = sh.getDataRange().getValues();
+  const h = values[0].map(String), ci = h.indexOf('clientId'), si = h.indexOf('submittedAt'), ri = headers.indexOf('rid');
+  for (let r = 1; r < values.length; r++) {
+    if (String(values[r][ci]) === clientId && !values[r][ri] && iso_(values[r][si]) === ts) {
+      const rid = Utilities.getUuid();
+      sh.getRange(r + 1, ri + 1).setValue("'" + rid);
+      return rid;
+    }
+  }
+  throw new Error('Versi yang diedit tidak ditemukan.');
+}
+
 function ymdOk_(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (!m) return false;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
-}
-function saveReport(clientId, payload) {
-  assertCoach_();
-  clientId = checkId_(clientId);
-  payload = payload || {};
-  const st = payload.state || {};
-  const json = JSON.stringify(st);
-  if (json.length > MAX_RAW) throw new Error('Report terlalu panjang (maks. ±45.000 karakter).');
-  ['tanggalReport', 'ukurTanggal'].forEach(k => { if (st[k] && !ymdOk_(String(st[k]).slice(0, 10))) throw new Error('Tanggal ' + k + ' tidak valid (YYYY-MM-DD, tanggal kalender nyata).'); });
-  const now = new Date();
-  const row = {
-    submittedAt: now, clientId: "'" + clientId, nama: clean_(payload.nama),
-    tanggalReport: "'" + String(st.tanggalReport || '').slice(0, 10),
-    ukurTanggal: "'" + String(st.ukurTanggal || '').slice(0, 10),
-    coreProblem: clean_(String(st.coreProblem || '').slice(0, 1000)),
-    _state: "'" + json
-  };
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
-    const ss = openSS_();
-    appendObject_(ss, REPORT_SHEET, row);
-    setClientField_(ss, clientId, 'reportAt', now);
-  } finally {
-    lock.releaseLock();
-  }
-  return { ok: true, savedAt: iso_(now) };
 }
 
 // Hapus satu pengukuran (mis. salah input saat mengisi data lama).

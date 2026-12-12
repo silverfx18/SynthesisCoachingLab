@@ -465,7 +465,7 @@ function renderClients() {
 $('search').addEventListener('input', renderClients);
 $('clientList').addEventListener('click', e => {
   const el = e.target.closest('.cl'); if (!el) return;
-  if (DIRTY && !confirm('Form sesi belum disimpan. Pindah klien?')) return;
+  if ((DIRTY || RK_DIRTY) && !confirm([DIRTY ? 'Form sesi' : '', RK_DIRTY ? 'Draf report' : ''].filter(Boolean).join(' dan ') + ' belum disimpan dan akan dibuang. ' + (el.dataset.id === CUR ? 'Muat ulang klien ini?' : 'Pindah klien?'))) return;
   setSide(false);
   openClient(el.dataset.id);
 });
@@ -1727,15 +1727,17 @@ const RK_FIELDS = [
   ['Opsional', [['saranPersonal', 'Saran Personal (opsional)'], ['contohPola', 'Contoh Pola Makan / Lampiran (opsional)']]],
   ['Penutup', [['penutup', 'Kutipan penutup']]]
 ];
-let RK = null, RK_DIRTY = false;
+let RK = null, RK_DIRTY = false, RK_OPEN = null, RK_EP = 0, RK_LAST = '', RK_NOTE = '', RK_STALE_AT = null, RK_PEND = null; // RK_OPEN = id (rid) versi tersimpan yang terikat ke editor; status sibuk memakai BUSY.rk
 
 function rkInit() {
   const last = CD.reports && CD.reports[0];
   const ml = CD.measurements || [];
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   RK = last && last.state ? Object.assign({}, last.state) : { tanggalReport: today, penutup: RK_QUOTE, coach: COACH_SIGN };
-  if (!RK.ukurTanggal && ml.length) RK.ukurTanggal = measVal(ml[ml.length - 1], 'tanggalUkur');
+  if (!RK.ukurTanggal) { const okm = ml.map(r => measVal(r, 'tanggalUkur')).filter(validYmd); if (okm.length) RK.ukurTanggal = okm[okm.length - 1]; }
   RK_DIRTY = false;
+  RK_OPEN = last && last.state ? last.id : null;
+  RK_LAST = ''; RK_NOTE = ''; RK_STALE_AT = null; RK_PEND = null;
 }
 
 // Kalimat referensi dari hasil tool (bisa disisipkan ke kotak Tidur / Stres)
@@ -1756,26 +1758,56 @@ function rkRefs(kind) {
   return out;
 }
 
+function rkBarHtml() {
+  const reps = CD.reports || [];
+  const openRep = RK_OPEN ? reps.find(r => r.id === RK_OPEN && r.canRevise) : null;
+  const busy = isBusy('rk') ? ' disabled' : '';
+  return `
+        ${openRep ? `<button class="btn btn-p" id="rkSaveOver"${busy}>💾 Simpan ke versi ini (${esc(fmtDate(openRep.submittedAt))})</button><button class="btn btn-o" id="rkSave"${busy}>➕ Simpan sebagai versi baru</button>` : `<button class="btn btn-p" id="rkSave"${busy}>💾 Simpan versi baru</button>`}
+        <button class="btn btn-o" id="rkPrint">🖨️ Cetak / PDF</button>
+        ${reps.length ? `<select class="inp" id="rkVer" style="max-width:240px"><option value="">Buka versi tersimpan…</option>${reps.map((r, i) => `<option value="${i}"${r.id === RK_OPEN ? ' selected' : ''}>${esc(fmtDate(r.submittedAt))} · ${esc(String(r.data.coreProblem || '').slice(0, 30))}</option>`).join('')}</select>` : ''}
+        <button class="btn btn-o" id="rkNew" style="padding:8px 10px">Report baru (kosong)</button>
+        <button class="btn btn-o" id="rkAiTpl">📋 Salin prompt draf (AI)</button>
+        <button class="btn btn-o" id="rkAiIn">📥 Tempel draf AI</button>
+        <span class="stat-s" id="rkMsg">${esc(rkStatus())}</span>${rkStale() ? '<button class="btn btn-o" id="rkReload" style="padding:8px 10px">↻ Muat ulang daftar</button>' : ''}`;
+}
+function rkSyncBar() {   /* perbarui kontrol versi tanpa menyentuh isi editor */
+  if (!$('rkBar') || !RK) return;
+  $('rkBar').innerHTML = rkBarHtml();
+  rkBindBar();
+}
+function rkBindBar() {
+  $('rkSave').addEventListener('click', () => rkSave(false));
+  if ($('rkSaveOver')) $('rkSaveOver').addEventListener('click', () => rkSave(true));
+  if ($('rkReload')) $('rkReload').addEventListener('click', rkReload);
+  $('rkPrint').addEventListener('click', () => window.print());
+  $('rkAiTpl').addEventListener('click', () => copyText(buildReportPrompt(), 'Prompt draf report'));
+  $('rkAiIn').addEventListener('click', rkAiImport);
+  $('rkNew').addEventListener('click', () => {
+    if (!confirm('Mulai report baru yang kosong? Versi tersimpan tetap ada.')) return;
+    const keep = { ukurTanggal: RK.ukurTanggal, coach: RK.coach || COACH_SIGN };
+    RK = Object.assign({ tanggalReport: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), penutup: RK_QUOTE }, keep);
+    RK_EP++; RK_OPEN = null; RK_LAST = ''; RK_NOTE = ''; RK_DIRTY = true; renderRK();
+  });
+  if ($('rkVer')) $('rkVer').addEventListener('change', e => {
+    const reps = CD.reports || [];
+    if (e.target.value === '') return;
+    if (RK_DIRTY && !confirm('Perubahan yang belum disimpan akan hilang. Lanjut?')) { const k = reps.findIndex(r => r.id === RK_OPEN); e.target.value = k === -1 ? '' : String(k); return; }
+    RK = Object.assign({}, reps[+e.target.value].state || {}); RK_EP++; RK_OPEN = reps[+e.target.value].id; RK_LAST = ''; RK_NOTE = ''; RK_DIRTY = false; renderRK();
+  });
+}
 function renderRK() {
   if (!RK) rkInit();
   const ml = CD.measurements || [];
-  const reps = CD.reports || [];
   $('tabBody').innerHTML = `
     <div class="card no-print">
       <div class="rk-bar">
         <span class="stat-l" style="margin:0">Tanggal report</span><input class="inp" type="date" data-rk="tanggalReport" style="max-width:160px">${RK.tanggalReport && !validYmd(String(RK.tanggalReport).slice(0, 10)) ? '<span class="stat-s" role="alert" style="color:var(--terra,#b5532f)">Tanggal tersimpan tidak valid (' + esc(RK.tanggalReport) + '): pilih tanggal yang benar</span>' : ''}
         <span class="stat-l" style="margin:0 0 0 8px">Data antropometri</span>
-        <select class="inp" data-rk="ukurTanggal" style="max-width:190px">${ml.length ? ml.map(r => measVal(r, 'tanggalUkur')).reverse().map(t => `<option value="${esc(t)}">${esc(fmtDate(t))}</option>`).join('') : '<option value="">(belum ada pengukuran)</option>'}</select>
+        <select class="inp" data-rk="ukurTanggal" style="max-width:190px">${ml.length ? ml.map(r => measVal(r, 'tanggalUkur')).filter(validYmd).reverse().map(t => `<option value="${esc(t)}">${esc(fmtDate(t))}</option>`).join('') : '<option value="">(belum ada pengukuran)</option>'}</select>
         <span class="stat-l" style="margin:0 0 0 8px">Tanda tangan</span><input class="inp" data-rk="coach" style="max-width:180px">
       </div>
-      <div class="rk-bar">
-        <button class="btn btn-p" id="rkSave">💾 Simpan versi</button>
-        <button class="btn btn-o" id="rkPrint">🖨️ Cetak / PDF</button>
-        ${reps.length ? `<select class="inp" id="rkVer" style="max-width:240px"><option value="">Buka versi tersimpan…</option>${reps.map((r, i) => `<option value="${i}">${fmtDate(r.submittedAt)} · ${esc(String(r.data.coreProblem || '').slice(0, 30))}</option>`).join('')}</select>` : ''}
-        <button class="btn btn-o" id="rkNew" style="padding:8px 10px">Report baru (kosong)</button>
-        <button class="btn btn-o" id="rkAiTpl">📋 Salin prompt draf (AI)</button>
-        <button class="btn btn-o" id="rkAiIn">📥 Tempel draf AI</button>
-        <span class="stat-s" id="rkMsg">${RK_DIRTY ? 'Ada perubahan belum disimpan' + (reps.length ? ' (versi terakhir: ' + esc(fmtDate(reps[0].submittedAt)) + ')' : '') : reps.length ? 'Versi terakhir: ' + esc(fmtDate(reps[0].submittedAt)) : 'Belum ada report tersimpan.'}</span>
+      <div class="rk-bar" id="rkBar">${rkBarHtml()}
       </div>
       <p class="stat-s">Tulis dengan bahasa untuk klien. Baris yang diawali "-" jadi poin, <b>**teks**</b> jadi tebal. Flag internal, SCOFF/PHQ-2, dan catatan MI <b>tidak</b> ikut ke report ini.</p>
     </div>
@@ -1793,30 +1825,15 @@ function renderRK() {
   document.querySelectorAll('[data-rk]').forEach(el => { el.value = RK[el.dataset.rk] || ''; });
   rkPreview();
   const body = $('tabBody');
-  body.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.rk; if (!k) return; RK[k] = e.target.value; RK_DIRTY = true; $('rkMsg').textContent = 'Ada perubahan belum disimpan'; rkPreview(); });
-  body.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.rk === 'ukurTanggal') { RK.ukurTanggal = e.target.value; RK_DIRTY = true; rkPreview(); } });
-  body.addEventListener('click', e => {
+  body.oninput = e => { const k = e.target.dataset && e.target.dataset.rk; if (!k) return; RK[k] = e.target.value; RK_DIRTY = true; rkShowStatus(); rkPreview(); };
+  body.onchange = e => { if (e.target.dataset && e.target.dataset.rk === 'ukurTanggal') { RK.ukurTanggal = e.target.value; RK_DIRTY = true; rkShowStatus(); rkPreview(); } };
+  body.onclick = e => {
     const b = e.target.closest('.rk-chip'); if (!b) return;
     const ta = document.querySelector(`[data-rk="${b.dataset.ins}"]`);
     ta.value = (ta.value ? ta.value.replace(/\s+$/, '') + '\n' : '') + b.dataset.txt;
-    RK[b.dataset.ins] = ta.value; RK_DIRTY = true; rkPreview();
-  });
-  $('rkSave').addEventListener('click', rkSave);
-  if (isBusy('rk')) { $('rkSave').disabled = true; $('rkMsg').textContent = 'Menyimpan…'; }
-  $('rkPrint').addEventListener('click', () => window.print());
-  $('rkAiTpl').addEventListener('click', () => copyText(buildReportPrompt(), 'Prompt draf report'));
-  $('rkAiIn').addEventListener('click', rkAiImport);
-  $('rkNew').addEventListener('click', () => {
-    if (!confirm('Mulai report baru yang kosong? Versi tersimpan tetap ada.')) return;
-    const keep = { ukurTanggal: RK.ukurTanggal, coach: RK.coach || COACH_SIGN };
-    RK = Object.assign({ tanggalReport: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10), penutup: RK_QUOTE }, keep);
-    RK_DIRTY = true; renderRK();
-  });
-  if ($('rkVer')) $('rkVer').addEventListener('change', e => {
-    if (e.target.value === '') return;
-    if (RK_DIRTY && !confirm('Perubahan yang belum disimpan akan hilang. Lanjut?')) { e.target.value = ''; return; }
-    RK = Object.assign({}, reps[+e.target.value].state || {}); RK_DIRTY = false; renderRK();
-  });
+    RK[b.dataset.ins] = ta.value; RK_DIRTY = true; rkShowStatus(); rkPreview();
+  };
+  rkBindBar();
 }
 
 function rkBmiKat(b) { return b < 18.5 ? 'UNDERWEIGHT' : b < 23 ? 'NORMAL' : b < 25 ? 'OVERWEIGHT' : b < 30 ? 'OBESITAS I' : 'OBESITAS II'; }
@@ -1868,26 +1885,79 @@ function rkPreview() {
   </div>`;
 }
 
-async function rkSave() {
-  const cid = CUR, gen = OPEN_GEN, snap = JSON.stringify(RK);
-  if (isBusy('rk')) return;
-  BUSY.rk = gen;
-  $('rkSave').disabled = true; $('rkMsg').textContent = 'Menyimpan…';
+function rkStale() { return RK_STALE_AT !== null && READ_APPLIED === RK_STALE_AT; }   /* belum ada baca daftar yang berhasil sejak simpan */
+function rkStatus() {
+  const reps = CD.reports || [];
+  if (isBusy('rk')) return 'Menyimpan…';
+  const p = [];
+  if (RK_DIRTY) p.push('Ada perubahan belum disimpan');
+  if (RK_LAST) p.push(RK_LAST);
+  else if (!RK_DIRTY) p.push(reps.length ? 'Versi terakhir: ' + fmtDate(reps[0].submittedAt) : 'Belum ada report tersimpan.');
+  if (RK_NOTE) p.push(RK_NOTE);
+  if (rkStale()) p.push('daftar versi belum dimuat ulang');
+  else if (RK_OPEN && reps.length && !reps.some(r => r.id === RK_OPEN)) p.push('versi yang dibuka sudah digantikan; buka versi terbaru dari daftar');
+  return p.join(' · ');
+}
+function rkShowStatus() { if ($('rkMsg')) $('rkMsg').textContent = rkStatus(); }
+
+async function rkReload() {
+  const cid = CUR, gen = OPEN_GEN;
+  if ($('rkReload')) $('rkReload').disabled = true;
   try {
-    const r = await writeApi('saveReport', cid, { nama: clientName(), state: cloneJ(RK) });
     const d = await readCD(cid, gen);
-    if (!d || gen !== OPEN_GEN) { lateRefresh(cid); return; }   /* klien dibuka ulang: draf instans itu tidak disentuh */
-    if (JSON.stringify(RK) !== snap) {   /* draf berubah setelah dikirim: tetap belum tersimpan */
-      if ($('rkMsg')) $('rkMsg').textContent = 'Ada perubahan belum disimpan (versi sebelumnya sudah tersimpan ' + fmtDate(r.savedAt) + ')';
-      return;
+    if (!d) return;
+    if (TAB === 'rk' && RK) { rkSyncBar(); rkShowStatus(); }
+  } catch (e) {
+    if (CUR === cid && gen === OPEN_GEN) { if ($('rkReload')) $('rkReload').disabled = false; if ($('rkMsg')) $('rkMsg').textContent = 'Gagal memuat ulang daftar: ' + (e.message || e); }
+  }
+}
+
+function rkNewOp() { return (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40); }
+async function rkSave(overwrite) {
+  const cid = CUR, gen = OPEN_GEN;
+  if (isBusy('rk') || !RK) return;   /* satu operasi simpan per editor, sampai hasil dan refresh selesai */
+  const openRep = overwrite && RK_OPEN ? (CD.reports || []).find(r => r.id === RK_OPEN && r.canRevise) : null;
+  if (overwrite && !openRep) { if ($('rkMsg')) $('rkMsg').textContent = 'Versi yang dibuka tidak bisa ditimpa. Simpan sebagai versi baru.'; return; }
+  if (openRep && !confirm('Timpa versi ' + fmtDate(openRep.submittedAt) + ' dengan isi editor sekarang? Isi lama tidak tampil lagi di daftar versi, tetapi tetap tercatat di sheet.')) return;
+  const snap = JSON.stringify(RK), ep = RK_EP;
+  /* opId sama dipakai ulang bila retry atas isi dan target yang sama: server tidak menulis dua kali */
+  const key = cid + '|' + (openRep ? openRep.id : '') + '|' + snap;
+  if (!RK_PEND || RK_PEND.key !== key) RK_PEND = { key: key, op: rkNewOp() };
+  const opId = RK_PEND.op;
+  BUSY.rk = gen;
+  if ($('rkSave')) $('rkSave').disabled = true;
+  if ($('rkSaveOver')) $('rkSaveOver').disabled = true;
+  rkShowStatus();
+  const done = () => { if (BUSY.rk === gen) delete BUSY.rk; };
+  let r;
+  try {
+    r = await writeApi('saveReport', cid, { nama: clientName(), state: cloneJ(RK), replaces: openRep ? openRep.id : '', opId: opId });
+  } catch (e) {
+    done();
+    if (CUR === cid && gen === OPEN_GEN) {
+      RK_LAST = 'Gagal: ' + (e.message || e) + '. Coba lagi aman: tidak membuat baris ganda.';
+      if (TAB === 'rk' && $('rkMsg')) renderRK();
     }
-    RK_DIRTY = false;
-    if (TAB !== 'rk') return;
-    BUSY.rk = 0;
-    renderRK();
-    $('rkMsg').textContent = 'Tersimpan ✓ ' + fmtDate(r.savedAt);
-  } catch (e) { if (gen === OPEN_GEN && TAB === 'rk' && $('rkMsg')) $('rkMsg').textContent = 'Gagal: ' + (e.message || e); }
-  finally { if (BUSY.rk === gen) delete BUSY.rk; if (gen === OPEN_GEN && $('rkSave')) $('rkSave').disabled = false; }
+    return;
+  }
+  /* Data SUDAH tersimpan di server; kegagalan berikutnya bukan gagal simpan. */
+  RK_PEND = null;
+  let failed = false, d = null;
+  try { d = await readCD(cid, gen); } catch (e) { failed = true; }
+  done();
+  if (!failed && !d) {   /* klien dibuka ulang saat menyimpan: segarkan cache lalu kontrol versi editor aktif, tanpa mengubah isi editor */
+    if (CUR === cid) readCD(cid, OPEN_GEN).then(() => { if (CUR === cid && TAB === 'rk' && RK) { rkSyncBar(); rkShowStatus(); } }).catch(() => {});
+    return;
+  }
+  if (CUR !== cid || gen !== OPEN_GEN) return;
+  /* daftar tidak dimuat: jangan menyusun daftar sendiri; versi hasil simpan baru muncul setelah muat ulang */
+  RK_STALE_AT = failed ? READ_APPLIED : null;
+  if (ep !== RK_EP) { RK_LAST = ''; RK_NOTE = ''; if (TAB === 'rk' && $('rkMsg')) renderRK(); return; }   /* editor diganti selama menyimpan: jangan diikat ke hasil ini */
+  RK_OPEN = r.id;   /* editor terikat ke baris yang benar-benar ditulis */
+  RK_NOTE = r.metaError ? 'catatan waktu klien gagal diperbarui' : '';
+  if (JSON.stringify(RK) === snap) RK_DIRTY = false;
+  RK_LAST = (r.replaced ? 'Versi diperbarui ✓ ' : 'Versi baru tersimpan ✓ ') + fmtDate(r.savedAt);
+  if (TAB === 'rk' && $('rkMsg')) renderRK();
 }
 
 /* ════════════════════════════════════════════════════════════════════════
