@@ -468,15 +468,23 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && CUR && !document.body.classList.contains('side-hidden') && !document.querySelector('.modal')) setSide(false);
 });
 
+/* Generasi buka klien: naik setiap klien dibuka. Respons simpan/muat yang membawa generasi lama
+   tidak boleh mengubah form, draf, atau status milik klien yang sedang aktif. */
+let OPEN_GEN = 0;
 async function openClient(id) {
-  CUR = id; renderClients();
+  const gen = ++OPEN_GEN;
+  /* Draf dan form klien lama dibuang secara sinkron, sebelum data klien baru tiba:
+     tidak ada form lama yang masih bisa disimpan atas nama klien baru. */
+  CUR = id; MF = {}; RK = null; DIRTY = false; RK_DIRTY = false;
+  renderClients();
+  $('main').innerHTML = '<div class="none-text" role="status">Memuat data klien…</div>';
   try {
-    CD = await api('getClientData', id);
-    DIRTY = false;
-    RK = null;
+    const d = await api('getClientData', id);
+    if (gen !== OPEN_GEN) return;
+    CD = d;
     initSessionState();
     renderMain();
-  } catch (e) { $('main').innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+  } catch (e) { if (gen === OPEN_GEN) $('main').innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -753,13 +761,17 @@ function bindProfileCard() {
   b.addEventListener('click', async () => {
     const prof = {};
     document.querySelectorAll('[data-pf]').forEach(el => { prof[el.dataset.pf] = el.value.trim(); });
+    const cid = CUR, gen = OPEN_GEN, tab = TAB;
     b.disabled = true; $('pfMsg').textContent = 'Menyimpan…';
     try {
-      await api('saveProfile', CUR, prof);
-      CD = await api('getClientData', CUR);
+      await api('saveProfile', cid, prof);
+      const d = await api('getClientData', cid);
       await loadClients();
+      if (CUR !== cid) return;
+      CD = d;
+      if (gen !== OPEN_GEN || TAB !== tab) return;   /* data tersimpan; tampilan tab lain tidak digambar ulang */
       renderMain();
-    } catch (e) { $('pfMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; }
+    } catch (e) { if (gen === OPEN_GEN && $('pfMsg')) { $('pfMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; } }
   });
 }
 
@@ -892,16 +904,22 @@ async function saveSesi() {
   });
   if (data.scoffSkor !== '') raw.push({ s: 'Skrining Rujukan', q: 'Skor SCOFF', v: `${r.scoff}/5` });
   if (data.phq2Skor !== '') raw.push({ s: 'Skrining Rujukan', q: 'Skor PHQ-2', v: `${r.phq}/6` });
+  const cid = CUR, gen = OPEN_GEN, snap = JSON.stringify(SA);
   $('btnSave').disabled = true; $('saveMsg').textContent = 'Menyimpan…';
   try {
-    const res = await api('saveSession', CUR, { data, raw, state: SA });
-    DIRTY = false;
-    CD = await api('getClientData', CUR);
+    const res = await api('saveSession', cid, { data, raw, state: SA });
+    const d = await api('getClientData', cid);
     loadClients();
-    $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt);
+    if (CUR !== cid) return;
+    CD = d;
+    if (gen !== OPEN_GEN) return;   /* klien dibuka ulang: form ini milik instans lain */
+    if (JSON.stringify(SA) === snap) {
+      DIRTY = false;
+      if ($('saveMsg')) $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt);
+    } else if ($('saveMsg')) $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt) + ', tetapi ada perubahan baru yang belum disimpan';
   } catch (e) {
-    $('saveMsg').textContent = 'Gagal menyimpan: ' + (e.message || e);
-  } finally { if ($('btnSave')) $('btnSave').disabled = false; }
+    if (gen === OPEN_GEN && $('saveMsg')) $('saveMsg').textContent = 'Gagal menyimpan: ' + (e.message || e);
+  } finally { if (gen === OPEN_GEN && $('btnSave')) $('btnSave').disabled = false; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -1216,13 +1234,17 @@ function bindAiCard() {
   b.addEventListener('click', async () => {
     const t = $('aiPaste').value.trim();
     if (!t) { $('aiMsg').textContent = 'Masih kosong.'; return; }
+    const cid = CUR, gen = OPEN_GEN, tab = TAB;
     b.disabled = true; $('aiMsg').textContent = 'Menyimpan…';
     try {
-      await api('saveAiAnalysis', CUR, t);
-      CD = await api('getClientData', CUR);
+      await api('saveAiAnalysis', cid, t);
+      const d = await api('getClientData', cid);
       await loadClients();
+      if (CUR !== cid) return;
+      CD = d;
+      if (gen !== OPEN_GEN || TAB !== tab) return;
       renderMain();
-    } catch (e) { $('aiMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; }
+    } catch (e) { if (gen === OPEN_GEN && $('aiMsg')) { $('aiMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; } }
   });
 }
 
@@ -1500,8 +1522,14 @@ function renderAntro() {
   $('btnMeas').addEventListener('click', saveMeas);
   document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
     if (!confirm('Hapus pengukuran tanggal ' + b.dataset.tgl + '?')) return;
-    try { await api('deleteMeasurement', CUR, b.dataset.del); CD = await api('getClientData', CUR); renderMain(); }
-    catch (e) { alert('Gagal menghapus: ' + (e.message || e)); }
+    const cid = CUR, gen = OPEN_GEN;
+    try {
+      await api('deleteMeasurement', cid, b.dataset.del);
+      const d = await api('getClientData', cid);
+      if (CUR !== cid) return;
+      CD = d;
+      if (gen === OPEN_GEN && TAB === 'antro') renderMain();
+    } catch (e) { if (gen === OPEN_GEN) alert('Gagal menghapus: ' + (e.message || e)); }
   }));
 }
 
@@ -1529,14 +1557,23 @@ async function saveMeas() {
   m.bmrMetode = r.bmrMetode || '';
   const t = String(m.tensi || '').match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
   m.flags = t && (+t[1] >= 140 || +t[2] >= 90) ? `Tensi tinggi saat diukur (${t[1]}/${t[2]})` : '';
+  const cid = CUR, gen = OPEN_GEN, snap = JSON.stringify(MF);
   $('btnMeas').disabled = true; $('mMsg').textContent = 'Menyimpan…';
   try {
-    await api('saveMeasurement', CUR, m);
-    MF = {};
-    CD = await api('getClientData', CUR);
+    await api('saveMeasurement', cid, m);
+    const d = await api('getClientData', cid);
     await loadClients();
-    renderMain();
-  } catch (e) { $('mMsg').textContent = 'Gagal: ' + (e.message || e); $('btnMeas').disabled = false; }
+    if (CUR !== cid) return;
+    CD = d;
+    if (gen !== OPEN_GEN) return;   /* klien dibuka ulang: draf instans itu tidak disentuh */
+    if (JSON.stringify(MF) !== snap) {   /* isian baru diketik selama menyimpan: pertahankan */
+      if ($('mMsg')) $('mMsg').textContent = 'Tersimpan; isian baru belum disimpan.';
+      if ($('btnMeas')) $('btnMeas').disabled = false;
+      return;
+    }
+    MF = {};
+    if (TAB === 'antro') renderMain();   /* tab lain (mis. draf Profil) tidak digambar ulang */
+  } catch (e) { if (gen === OPEN_GEN && $('mMsg')) { $('mMsg').textContent = 'Gagal: ' + (e.message || e); $('btnMeas').disabled = false; } }
 }
 
 function historyHtml(list) {
@@ -1753,14 +1790,23 @@ function rkPreview() {
 }
 
 async function rkSave() {
+  const cid = CUR, gen = OPEN_GEN, snap = JSON.stringify(RK);
   $('rkSave').disabled = true; $('rkMsg').textContent = 'Menyimpan…';
   try {
-    const r = await api('saveReport', CUR, { nama: clientName(), state: RK });
-    CD = await api('getClientData', CUR);
+    const r = await api('saveReport', cid, { nama: clientName(), state: RK });
+    const d = await api('getClientData', cid);
+    if (CUR !== cid) return;
+    CD = d;
+    if (gen !== OPEN_GEN) return;   /* klien dibuka ulang: draf instans itu tidak disentuh */
+    if (JSON.stringify(RK) !== snap) {   /* draf berubah setelah dikirim: tetap belum tersimpan */
+      if ($('rkMsg')) { $('rkMsg').textContent = 'Tersimpan ✓ ' + fmtDate(r.savedAt) + ', tetapi ada perubahan baru yang belum disimpan'; if ($('rkSave')) $('rkSave').disabled = false; }
+      return;
+    }
     RK_DIRTY = false;
+    if (TAB !== 'rk') return;
     renderRK();
     $('rkMsg').textContent = 'Tersimpan ✓ ' + fmtDate(r.savedAt);
-  } catch (e) { $('rkMsg').textContent = 'Gagal: ' + (e.message || e); $('rkSave').disabled = false; }
+  } catch (e) { if (gen === OPEN_GEN && TAB === 'rk' && $('rkMsg')) { $('rkMsg').textContent = 'Gagal: ' + (e.message || e); $('rkSave').disabled = false; } }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
