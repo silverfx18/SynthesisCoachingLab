@@ -142,6 +142,12 @@ function saveMeasurement(clientId, m) {
 }
 
 // Report untuk klien (laporan setelah sesi). Setiap simpan = versi baru; isi lengkap di _state.
+function ymdOk_(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
 function saveReport(clientId, payload) {
   assertCoach_();
   clientId = checkId_(clientId);
@@ -149,7 +155,7 @@ function saveReport(clientId, payload) {
   const st = payload.state || {};
   const json = JSON.stringify(st);
   if (json.length > MAX_RAW) throw new Error('Report terlalu panjang (maks. ±45.000 karakter).');
-  ['tanggalReport', 'ukurTanggal'].forEach(k => { if (st[k] && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9:.+Z-]*)?$/.test(String(st[k]))) throw new Error('Format tanggal ' + k + ' tidak valid (YYYY-MM-DD).'); });
+  ['tanggalReport', 'ukurTanggal'].forEach(k => { if (st[k] && !ymdOk_(String(st[k]).slice(0, 10))) throw new Error('Tanggal ' + k + ' tidak valid (YYYY-MM-DD, tanggal kalender nyata).'); });
   const now = new Date();
   const row = {
     submittedAt: now, clientId: "'" + clientId, nama: clean_(payload.nama),
