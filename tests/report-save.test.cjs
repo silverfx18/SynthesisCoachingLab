@@ -1,0 +1,80 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync('apps-script/coach/Index.html', 'utf8');
+const code = fs.readFileSync('apps-script/coach/Code.gs', 'utf8');
+const part = (s, a, b) => s.slice(s.indexOf(a), s.indexOf(b, s.indexOf(a)));
+const setup = (extra = '') => {
+  const c = { console, Promise, Date, JSON, Math, setTimeout, ...extra }; vm.createContext(c); return c;
+};
+test('version selector uses escaped identities, and resolves the selected identity', () => {
+  const c = setup();
+  vm.runInContext(`let CD={reports:[{id:'v&2', canRevise:true, submittedAt:'2026-01-02',data:{coreProblem:'two'}},{id:'v1',canRevise:true,submittedAt:'2026-01-01',data:{coreProblem:'one'}}]}; let RK_OPEN='v1', RK_DIRTY=false,RK={},RK_EP=0,RK_LAST='',RK_NOTE=''; const handlers={}; const els={}; function $(k){return els[k] ||= {addEventListener:(event,fn)=>handlers[k]=fn}}; function esc(s){return String(s).replaceAll('&','&amp;')} function fmtDate(x){return x} function isBusy(){return false} function rkStatus(){return ''} function rkShowStatus(){} function rkStale(){return false} function renderRK(){} function confirm(){return true} function rkSave(){} function rkReload(){} function rkAiImport(){} function copyText(){} function buildReportPrompt(){}; const window={print(){}}; ${part(html, 'function rkBarHtml()', 'function renderRK()')}`, c);
+  assert.match(vm.runInContext('rkBarHtml()', c), /value="v&amp;2"/);
+  vm.runInContext("rkBindBar(); handlers.rkVer({target:{value:'v1'}})", c);
+  assert.equal(vm.runInContext('RK_OPEN', c), 'v1');
+  vm.runInContext("handlers.rkVer({target:{value:'missing'}})", c);
+  assert.equal(vm.runInContext('RK_OPEN', c), 'v1');
+});
+test('old read cannot satisfy the post-commit refresh threshold', async () => {
+  let resolve; const c = setup({ api: () => new Promise(r => {resolve=r}) });
+  vm.runInContext(`let READ_SEQ=0,READ_APPLIED=0,CUR='A',OPEN_GEN=1,CD={},TAB='other',RK=null,RK_STALE_CLIENT='A',RK_STALE_AT=null; function $(){}; ${part(html,'async function readCD(', '/* Respons simpan datang')} ${part(html,'function rkStale()', 'function rkStatus()')}`, c);
+  const old = vm.runInContext("readCD('A',1)", c);
+  vm.runInContext('RK_STALE_AT=READ_SEQ+1', c); resolve({reports:[]}); await old;
+  assert.equal(vm.runInContext('rkStale()',c), true);
+});
+test('invalid legacy measurement is excluded from preview and can be cleared', () => {
+  const c=setup();
+  vm.runInContext(`let CD={measurements:[{data:{tanggalUkur:'2026-02-31',bb:70}}]}, RK={ukurTanggal:'2026-02-31'}; const validYmd=s=>/^\\d{4}-\\d{2}-\\d{2}$/.test(s) && s !== '2026-02-31'; function measVal(r,k){return r.data[k]} ${part(html,'function rkAntroHtml()', 'function rkPreview()')}`, c);
+  assert.match(vm.runInContext('rkAntroHtml()',c), /Belum ada data antropometri/);
+  assert.match(html, /Tanpa pengukuran/);
+  assert.match(html, /Tanggal pengukuran tersimpan tidak valid/);
+  const server=setup(); vm.runInContext(code,server); server.assertCoach_=()=>{}; server.checkId_=x=>x;
+  assert.throws(()=>server.saveReport('A',{state:{ukurTanggal:'2026-02-31'}}),/tidak valid/);
+  assert.throws(()=>server.saveReport('A',{state:{ukurTanggal:'2026-01-01junk'}}),/tidak valid/);
+});
+test('legacy timestamp ties have stable identities and ordering after sheet sort', () => {
+  let rows=[{clientId:'A',submittedAt:'2026-01-01',_state:'one'},{clientId:'A',submittedAt:'2026-01-01',_state:'two'}];
+  const c=setup({REPORT_SHEET:'ReportKlien', readSheet_:()=>rows, iso_:x=>String(x), toRecord_:r=>({data:{text:r._state}}), reportRecord_:x=>({id:x.id, data:{text:x.row._state}})});
+  vm.runInContext(part(code,'function reportRows_(', '// Report untuk klien (laporan setelah sesi).'),c);
+  const first=JSON.stringify(c.reportList_('A')); rows.reverse();
+  assert.equal(JSON.stringify(c.reportList_('A')),first);
+});
+test('legacy aliases remain distinguishable from subsequently imported timestamp duplicates', () => {
+  const rows=[{clientId:'A',submittedAt:'2026-01-01',rid:'persistent',legacyAlias:'L2026-01-01',_state:'old'},{clientId:'A',submittedAt:'2026-01-01',_state:'imported'}];
+  const c=setup({REPORT_SHEET:'ReportKlien', readSheet_:()=>rows, iso_:x=>String(x), toRecord_:r=>({data:{text:r._state}}), reportRecord_:x=>({id:x.id, data:{text:x.row._state}})});
+  vm.runInContext(part(code,'function reportRows_(', '// Report untuk klien (laporan setelah sesi).'),c);
+  const items=c.reportRows_('A'); assert.equal(items.find(x=>x.row.rid).id,'persistent');
+  assert.notEqual(items.find(x=>!x.row.rid).id,'L2026-01-01');
+});
+test('old save acknowledgement cannot discard a newer pending retry id', async () => {
+  const calls=[]; const c=setup({writeApi:(...args)=>new Promise((resolve,reject)=>calls.push({args,resolve,reject}))});
+  vm.runInContext(`let CUR='A',OPEN_GEN=1,RK={text:'one'},RK_EP=1,RK_OPEN=null,RK_DIRTY=true,RK_LAST='',RK_NOTE='',RK_STALE_AT=null,RK_STALE_CLIENT=null,RK_PEND=Object.create(null),READ_SEQ=0,READ_APPLIED=0,TAB='other',CD={reports:[]},BUSY={}; let seq=0; function isBusy(k){return BUSY[k]===OPEN_GEN} function $(){return null} function rkShowStatus(){} function rkNewOp(){return 'op'+ ++seq} function clientName(){return 'Synthetic'} function cloneJ(v){return JSON.parse(JSON.stringify(v))} function fmtDate(x){return x} function renderRK(){} function rkSyncBar(){} function confirm(){return true} async function readCD(){READ_APPLIED=++READ_SEQ;return CD} ${part(html,'async function rkSave(', '/* ═════════')}`, c);
+  const first=vm.runInContext('rkSave(false)',c);
+  vm.runInContext("OPEN_GEN=3; RK_EP=2; RK={text:'two'}",c);
+  const second=vm.runInContext('rkSave(false)',c);
+  calls[0].resolve({id:'v1',savedAt:'2026-01-01'}); await first;
+  calls[1].reject(Error('lost acknowledgement')); await second;
+  const retry=vm.runInContext('rkSave(false)',c);
+  assert.equal(calls[1].args[2].opId,calls[2].args[2].opId);
+  calls[2].resolve({id:'v2',savedAt:'2026-01-02'}); await retry;
+});
+test('retry after failed append resolves the stamped legacy alias', () => {
+  const stamp='2026-01-01T00:00:00.000Z';
+  const rows=[{clientId:'A',submittedAt:stamp,_state:'{}'}];
+  const headers=['clientId','submittedAt','_state','rid','legacyAlias'];
+  let fail=true, uid=0;
+  const sheet={getDataRange:()=>({getValues:()=>[headers,...rows.map(r=>headers.map(h=>r[h]||''))]}), getRange:(r,col)=>({setValue:v=>{rows[r-2][headers[col-1]]=String(v).replace(/^'/,'')}})};
+  const c=setup({Utilities:{getUuid:()=>`uuid${++uid}`}, SpreadsheetApp:{flush(){}}, LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})}});
+  vm.runInContext(code,c);
+  c.assertCoach_=()=>{}; c.checkId_=x=>x; c.openSS_=()=>({getSheetByName:()=>sheet});
+  c.coachWriteLock_=()=>({waitLock(){},releaseLock(){}}); c.ensureHeaders_=()=>headers;
+  c.readSheet_=()=>rows; c.setClientField_=()=>{}; c.clean_=x=>x||'';
+  c.appendObject_=(_,sheet,row)=>{if(fail){fail=false;throw Error('append failed')} rows.push(Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v==='string'?v.replace(/^'/,''):v])))};
+  const payload={state:{coreProblem:'synthetic'},replaces:'L'+stamp,opId:'sameop'};
+  assert.throws(()=>c.saveReport('A',payload),/append failed/);
+  const result=c.saveReport('A',payload);
+  assert.equal(result.replaced,true); assert.equal(rows.length,2);
+  assert.equal(rows[1].replaces,rows[0].rid);
+});
