@@ -508,7 +508,13 @@ function writeApi(fn, cid, ...args) {
   return run;
 }
 const cloneJ = v => JSON.parse(JSON.stringify(v));
-function lateRefresh(cid) { if (CUR === cid) readCD(cid, OPEN_GEN).catch(() => {}); }
+function lateRefresh(cid) {
+  if (CUR !== cid) return;
+  readCD(cid, OPEN_GEN).then(d => {
+    /* editor Profil yang tampil mungkin memuat versi lama: segarkan bidang yang belum diedit pembuatnya */
+    if (d && CUR === cid && TAB === 'ringkasan' && $('btnProfile') && !isBusy('pf') && !isBusy('ai')) renderRingkasanKeep(null, null);
+  }).catch(() => {});
+}
 async function openClient(id) {
   const gen = ++OPEN_GEN;
   /* Draf dan form klien lama dibuang secara sinkron, sebelum data klien baru tiba:
@@ -793,12 +799,26 @@ function profileCardHtml() {
     <p class="stat-s" style="margin-top:6px">Isian di sini dipakai di seluruh Console & prompt Claude, dan menggantikan data intake bila berbeda. Jawaban asli klien tetap tersimpan.</p>
     <div style="margin-top:8px"><button class="btn btn-p" id="btnProfile">Simpan Data Klien</button> <span class="stat-s" id="pfMsg"></span></div></div></details></div>`;
 }
+/* Baseline editor Profil: nilai bidang saat kartu digambar. Hanya bidang yang berbeda dari baseline
+   (benar-benar diedit pada instans form ini) yang dikirim, jadi form usang tidak menimpa koreksi yang sudah dikomit. */
+let PF_BASE = {};
+const pfVal = el => el.value.trim();
+function pfEdited(base, sent) {
+  const out = {};
+  document.querySelectorAll('[data-pf]').forEach(el => {
+    const k = el.dataset.pf, v = pfVal(el);
+    if (v !== String(base[k] == null ? '' : base[k]) && !(sent && k in sent && v === sent[k])) out[k] = v;
+  });
+  return out;
+}
 function bindProfileCard() {
   const b = $('btnProfile'); if (!b) return;
+  PF_BASE = {};
+  document.querySelectorAll('[data-pf]').forEach(el => { PF_BASE[el.dataset.pf] = pfVal(el); });
   b.addEventListener('click', async () => {
-    const prof = {};
-    document.querySelectorAll('[data-pf]').forEach(el => { prof[el.dataset.pf] = el.value.trim(); });
-    const cid = CUR, gen = OPEN_GEN, tab = TAB;
+    const prof = pfEdited(PF_BASE, null);
+    const cid = CUR, gen = OPEN_GEN, tab = TAB, base = Object.assign({}, PF_BASE);
+    if (!Object.keys(prof).length) { $('pfMsg').textContent = 'Tidak ada perubahan untuk disimpan.'; return; }
     if (isBusy('pf')) return;
     BUSY.pf = gen;
     b.disabled = true; $('pfMsg').textContent = 'Menyimpan…';
@@ -808,9 +828,9 @@ function bindProfileCard() {
       await loadClients();
       if (!d || gen !== OPEN_GEN) { lateRefresh(cid); return; }
       if (TAB !== tab) return;   /* data tersimpan; tampilan tab lain tidak digambar ulang */
-      const edited = [...document.querySelectorAll('[data-pf]')].some(el => el.value.trim() !== String(prof[el.dataset.pf] == null ? '' : prof[el.dataset.pf]));
+      const edited = Object.keys(pfEdited(base, prof)).length > 0;
       if (BUSY.pf === gen) delete BUSY.pf;
-      renderRingkasanKeep(prof, null);
+      renderRingkasanKeep(prof, null, base);
       if ($('pfMsg')) $('pfMsg').textContent = edited ? 'Ada perubahan belum disimpan (versi sebelumnya sudah tersimpan)' : 'Tersimpan ✓';
     } catch (e) { if (gen === OPEN_GEN && $('pfMsg')) $('pfMsg').textContent = 'Gagal: ' + (e.message || e); }
     finally { if (BUSY.pf === gen) delete BUSY.pf; if (gen === OPEN_GEN && $('btnProfile')) $('btnProfile').disabled = false; }
@@ -819,19 +839,16 @@ function bindProfileCard() {
 }
 /* Gambar ulang Ringkasan setelah simpan Profil/AI, tetapi isian yang diubah sejak dikirim tidak hilang.
    sentPf: isian Profil yang dikirim (null = semua isian Profil dipertahankan apa adanya); sentAi: teks AI yang dikirim. */
-function renderRingkasanKeep(sentPf, sentAi) {
-  const cur = {};
-  document.querySelectorAll('[data-pf]').forEach(el => { cur[el.dataset.pf] = el.value; });
+function renderRingkasanKeep(sentPf, sentAi, baseIn) {
+  const base = baseIn || Object.assign({}, PF_BASE);
+  const keepPf = pfEdited(base, sentPf);   /* hanya isian yang diedit sejak form digambar dan belum terkirim */
   const ai = $('aiPaste') ? $('aiPaste').value : '';
   const det = $('aiPaste') ? $('aiPaste').closest('details') : null, detOpen = !!(det && det.open);
   const ae = document.activeElement;
   const fkey = ae && ae.id ? '#' + ae.id : ae && ae.dataset && ae.dataset.pf ? '[data-pf="' + ae.dataset.pf + '"]' : '';
   const fsel = ae && typeof ae.selectionStart === 'number' ? [ae.selectionStart, ae.selectionEnd] : null;
   renderMain();
-  document.querySelectorAll('[data-pf]').forEach(el => {
-    const k = el.dataset.pf;
-    if (k in cur && (!sentPf || cur[k].trim() !== String(sentPf[k] == null ? '' : sentPf[k]))) el.value = cur[k];
-  });
+  document.querySelectorAll('[data-pf]').forEach(el => { if (el.dataset.pf in keepPf) el.value = keepPf[el.dataset.pf]; });
   if ($('aiPaste') && ai && (sentAi == null || ai.trim() !== sentAi)) $('aiPaste').value = ai;
   const d2 = $('aiPaste') ? $('aiPaste').closest('details') : null;
   if (d2 && detOpen && ai && (sentAi == null || ai.trim() !== sentAi)) d2.open = true;
