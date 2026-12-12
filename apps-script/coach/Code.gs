@@ -149,6 +149,7 @@ function saveReport(clientId, payload) {
   const st = payload.state || {};
   const json = JSON.stringify(st);
   if (json.length > MAX_RAW) throw new Error('Report terlalu panjang (maks. ±45.000 karakter).');
+  ['tanggalReport', 'ukurTanggal'].forEach(k => { if (st[k] && !/^[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9:.+Z-]*)?$/.test(String(st[k]))) throw new Error('Format tanggal ' + k + ' tidak valid (YYYY-MM-DD).'); });
   const now = new Date();
   const row = {
     submittedAt: now, clientId: "'" + clientId, nama: clean_(payload.nama),
