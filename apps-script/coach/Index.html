@@ -490,22 +490,15 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && CUR && !document.body.classList.contains('side-hidden') && !document.querySelector('.modal')) setSide(false);
 });
 
-let OPEN_SEQ = 0;
 async function openClient(id) {
-  const seq = ++OPEN_SEQ;
-  /* Kosongkan area detail secara sinkron: formulir klien lama tidak boleh tetap aktif selama klien baru dimuat */
-  CUR = id; TPR = null; RK = null; renderClients();
-  $('main').innerHTML = '<div class="none-text" role="status">Memuat data klien…</div>';
+  CUR = id; renderClients();
   try {
-    const data = await api('getClientData', id);
-    if (seq !== OPEN_SEQ) return;
-    CD = data;
+    CD = await api('getClientData', id);
     DIRTY = false;
     RK = null;
-    TPR = null;
     initSessionState();
     renderMain();
-  } catch (e) { if (seq === OPEN_SEQ) $('main').innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+  } catch (e) { $('main').innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -783,16 +776,13 @@ function bindProfileCard() {
   b.addEventListener('click', async () => {
     const prof = {};
     document.querySelectorAll('[data-pf]').forEach(el => { prof[el.dataset.pf] = el.value.trim(); });
-    const cid = CUR;
     b.disabled = true; $('pfMsg').textContent = 'Menyimpan…';
     try {
-      await api('saveProfile', cid, prof);
-      const d = await api('getClientData', cid);
+      await api('saveProfile', CUR, prof);
+      CD = await api('getClientData', CUR);
       await loadClients();
-      if (CUR !== cid) return;   /* sudah pindah klien: jangan menimpa tampilan klien lain */
-      CD = d;
       renderMain();
-    } catch (e) { if (CUR === cid && $('pfMsg')) { $('pfMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; } }
+    } catch (e) { $('pfMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; }
   });
 }
 
@@ -926,18 +916,15 @@ async function saveSesi() {
   if (data.scoffSkor !== '') raw.push({ s: 'Skrining Rujukan', q: 'Skor SCOFF', v: `${r.scoff}/5` });
   if (data.phq2Skor !== '') raw.push({ s: 'Skrining Rujukan', q: 'Skor PHQ-2', v: `${r.phq}/6` });
   $('btnSave').disabled = true; $('saveMsg').textContent = 'Menyimpan…';
-  const cid = CUR;
   try {
-    const res = await api('saveSession', cid, { data, raw, state: SA });
-    const d = await api('getClientData', cid);
-    loadClients();
-    if (CUR !== cid) return;   /* pindah klien selama menyimpan: data sudah tersimpan, tampilan tidak disentuh */
+    const res = await api('saveSession', CUR, { data, raw, state: SA });
     DIRTY = false;
-    CD = d;
-    if ($('saveMsg')) $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt);
+    CD = await api('getClientData', CUR);
+    loadClients();
+    $('saveMsg').textContent = 'Tersimpan ✓ ' + fmtDate(res.savedAt);
   } catch (e) {
-    if (CUR === cid && $('saveMsg')) $('saveMsg').textContent = 'Gagal menyimpan: ' + (e.message || e);
-  } finally { if (CUR === cid && $('btnSave')) $('btnSave').disabled = false; }
+    $('saveMsg').textContent = 'Gagal menyimpan: ' + (e.message || e);
+  } finally { if ($('btnSave')) $('btnSave').disabled = false; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -1252,16 +1239,13 @@ function bindAiCard() {
   b.addEventListener('click', async () => {
     const t = $('aiPaste').value.trim();
     if (!t) { $('aiMsg').textContent = 'Masih kosong.'; return; }
-    const cid = CUR;
     b.disabled = true; $('aiMsg').textContent = 'Menyimpan…';
     try {
-      await api('saveAiAnalysis', cid, t);
-      const d = await api('getClientData', cid);
+      await api('saveAiAnalysis', CUR, t);
+      CD = await api('getClientData', CUR);
       await loadClients();
-      if (CUR !== cid) return;
-      CD = d;
       renderMain();
-    } catch (e) { if (CUR === cid && $('aiMsg')) { $('aiMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; } }
+    } catch (e) { $('aiMsg').textContent = 'Gagal: ' + (e.message || e); b.disabled = false; }
   });
 }
 
@@ -1539,13 +1523,8 @@ function renderAntro() {
   $('btnMeas').addEventListener('click', saveMeas);
   document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
     if (!confirm('Hapus pengukuran tanggal ' + b.dataset.tgl + '?')) return;
-    const cid = CUR;
-    try {
-      await api('deleteMeasurement', cid, b.dataset.del);
-      const d = await api('getClientData', cid);
-      if (CUR !== cid) return;
-      CD = d; renderMain();
-    } catch (e) { if (CUR === cid) alert('Gagal menghapus: ' + (e.message || e)); }
+    try { await api('deleteMeasurement', CUR, b.dataset.del); CD = await api('getClientData', CUR); renderMain(); }
+    catch (e) { alert('Gagal menghapus: ' + (e.message || e)); }
   }));
 }
 
@@ -1573,17 +1552,14 @@ async function saveMeas() {
   m.bmrMetode = r.bmrMetode || '';
   const t = String(m.tensi || '').match(/(\d{2,3})\s*\/\s*(\d{2,3})/);
   m.flags = t && (+t[1] >= 140 || +t[2] >= 90) ? `Tensi tinggi saat diukur (${t[1]}/${t[2]})` : '';
-  const cid = CUR;
   $('btnMeas').disabled = true; $('mMsg').textContent = 'Menyimpan…';
   try {
-    await api('saveMeasurement', cid, m);
-    const d = await api('getClientData', cid);
-    await loadClients();
-    if (CUR !== cid) return;
+    await api('saveMeasurement', CUR, m);
     MF = {};
-    CD = d;
+    CD = await api('getClientData', CUR);
+    await loadClients();
     renderMain();
-  } catch (e) { if (CUR === cid && $('mMsg')) { $('mMsg').textContent = 'Gagal: ' + (e.message || e); $('btnMeas').disabled = false; } }
+  } catch (e) { $('mMsg').textContent = 'Gagal: ' + (e.message || e); $('btnMeas').disabled = false; }
 }
 
 function historyHtml(list) {
@@ -1800,18 +1776,14 @@ function rkPreview() {
 }
 
 async function rkSave() {
-  const cid = CUR, state = RK;
   $('rkSave').disabled = true; $('rkMsg').textContent = 'Menyimpan…';
   try {
-    const r = await api('saveReport', cid, { nama: clientName(), state: state });
-    const d = await api('getClientData', cid);
-    if (CUR !== cid) return;   /* pindah klien: data sudah tersimpan, tampilan klien lain tidak disentuh */
-    CD = d;
+    const r = await api('saveReport', CUR, { nama: clientName(), state: RK });
+    CD = await api('getClientData', CUR);
     RK_DIRTY = false;
-    if (TAB !== 'rk') return;  /* pindah tab: jangan menggambar Report di atas tab lain */
     renderRK();
     $('rkMsg').textContent = 'Tersimpan ✓ ' + fmtDate(r.savedAt);
-  } catch (e) { if (CUR === cid && TAB === 'rk' && $('rkMsg')) { $('rkMsg').textContent = 'Gagal: ' + (e.message || e); $('rkSave').disabled = false; } }
+  } catch (e) { $('rkMsg').textContent = 'Gagal: ' + (e.message || e); $('rkSave').disabled = false; }
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -1911,6 +1883,7 @@ const TPR_RULES = {
 const TPR_OFF = { jeda: 'Jeda', medis: 'Jeda medis', fm: 'Keadaan di luar kendali' };
 const TPR_FU = { terlewat: 'Klien belum memilih (berlaku penggantian uang)', perpanjang: 'Perpanjangan 1 hari', uang: 'Penggantian uang' };
 let TPR = null;
+const TPR_ST = {};     /* state Tracker per clientId: bertahan lewat A-B-A supaya operasi tertunda tetap terhubung ke form-nya */
 const TPR_PEND = {};   /* operasi tambah PR yang belum terkonfirmasi, per clientId */
 
 const tprValid = s => {
@@ -2023,16 +1996,19 @@ function tprBerhenti(c, tgl, medis, biaya) {
 }
 
 function renderTPR() {
-  if (!TPR || TPR.cid !== CUR) TPR = { cid: CUR, rows: null, loading: false, busy: false, pid: '', f: { tanggal: tprToday(), bAlasan: 'sukarela' }, msg: '' };
+  if (!TPR_ST[CUR]) TPR_ST[CUR] = { cid: CUR, cd: CD, rows: null, loading: false, busy: false, pid: '', f: { tanggal: tprToday(), bAlasan: 'sukarela' }, msg: '' };
+  TPR = TPR_ST[CUR];
   const tb = $('tabBody'), t = TPR;
+  /* Data klien dimuat ulang (klien dibuka lagi): muat ulang baris Tracker, draf isian tetap */
+  if (t.cd !== CD && !t.busy && !t.loading) { t.cd = CD; t.rows = null; }
   if (!t.rows) {
     tb.innerHTML = '<div class="none-text" role="status">Memuat Tracker PR…</div>';
     if (t.loading) return;
     t.loading = true;
     api('getTracker', t.cid).then(r => {
       t.loading = false;
-      if (TPR !== t) return;
       t.rows = r || [];
+      if (TPR !== t) return;
       if (TAB === 'pr' && CUR === t.cid) renderTPR();
     }).catch(e => {
       t.loading = false;
@@ -2050,7 +2026,7 @@ function renderTPR() {
   const c = p ? tprBulan(st, p, today, biaya) : null;
   const tumpang = !!(p && st.tumpang[p.kunci]);
   const prAktif = st.pr.filter(x => x.status === 'aktif'), prTutup = st.pr.filter(x => x.status === 'tutup');
-  const rep = CD && CD.reports && CD.reports[0] && CD.reports[0].state;
+  const rep = CD && CD.clientId === t.cid && CD.reports && CD.reports[0] && CD.reports[0].state;
   const langkah = rep && rep.langkah ? String(rep.langkah) : '';
   const R = TPR_RULES;
   const dateOk = tprValid(f.tanggal);
@@ -2219,13 +2195,11 @@ async function tprSave(entry) {
   let ok = false;
   try {
     const rows = await api('saveTracker', t.cid, entry);
-    if (TPR === t) { t.rows = rows || []; t.msg = 'Tersimpan.'; }
+    t.rows = rows || []; t.msg = 'Tersimpan.';
     ok = true;
   } catch (e) {
-    if (TPR === t) {
-      t.msg = 'Gagal menyimpan: ' + (e && e.message ? e.message : e);
-      try { t.rows = await api('getTracker', t.cid); } catch (e2) { /* tampilan lama tetap dipakai */ }
-    }
+    t.msg = 'Gagal menyimpan: ' + (e && e.message ? e.message : e);
+    try { t.rows = await api('getTracker', t.cid); } catch (e2) { /* tampilan lama tetap dipakai */ }
   } finally {
     t.busy = false;
     if (TPR === t && TAB === 'pr' && CUR === t.cid) renderTPR();
@@ -2272,7 +2246,7 @@ async function tprClick(e) {
     return;
   }
   if (act === 'hapusRusak') {
-    if (!confirm('Hapus catatan lama yang tanggalnya rusak?')) return;
+    if (!confirm('Hapus catatan lama yang tidak valid ini? Baris ini tidak ikut dihitung.')) return;
     await tprSave({ jenis: b.dataset.jenis, kunci: b.dataset.kunci, status: 'hapus' });
     return;
   }
@@ -2287,7 +2261,13 @@ async function tprClick(e) {
     /* ID operasi tetap selama isi sama: retry setelah respons hilang tidak membuat PR kedua */
     /* Disimpan per klien di luar state form, jadi tetap ada setelah pindah klien lalu kembali */
     if (!TPR_PEND[t.cid] || TPR_PEND[t.cid].txt !== txt) TPR_PEND[t.cid] = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), txt: txt };
-    if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today, reqId: TPR_PEND[t.cid].id })) { delete f.prBaru; delete TPR_PEND[t.cid]; tprPaint(t); }
+    const op = TPR_PEND[t.cid];
+    if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today, reqId: op.id })) {
+      /* hapus hanya operasi yang dikonfirmasi ini; operasi tertunda yang lebih baru tetap */
+      if (TPR_PEND[t.cid] === op) delete TPR_PEND[t.cid];
+      if (f.prBaru === txt) delete f.prBaru;
+      tprPaint(t);
+    }
     else f.prBaru = txt;
     return;
   }
