@@ -1884,7 +1884,7 @@ const TPR_OFF = { jeda: 'Jeda', medis: 'Jeda medis', fm: 'Keadaan di luar kendal
 const TPR_FU = { terlewat: 'Klien belum memilih (berlaku penggantian uang)', perpanjang: 'Perpanjangan 1 hari', uang: 'Penggantian uang' };
 let TPR = null;
 const TPR_ST = {};     /* state Tracker per clientId: bertahan lewat A-B-A supaya operasi tertunda tetap terhubung ke form-nya */
-const TPR_PEND = {};   /* operasi tambah PR yang belum terkonfirmasi, per clientId */
+const TPR_PEND = {};   /* operasi tambah PR yang belum terkonfirmasi: daftar { id, txt } per clientId; tiap operasi dihapus hanya saat ID-nya diakui server */
 
 const tprValid = s => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s == null ? '' : s));
@@ -2260,11 +2260,13 @@ async function tprClick(e) {
     if (!txt) return warn('Isi PR dulu.');
     /* ID operasi tetap selama isi sama: retry setelah respons hilang tidak membuat PR kedua */
     /* Disimpan per klien di luar state form, jadi tetap ada setelah pindah klien lalu kembali */
-    if (!TPR_PEND[t.cid] || TPR_PEND[t.cid].txt !== txt) TPR_PEND[t.cid] = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), txt: txt };
-    const op = TPR_PEND[t.cid];
+    const pend = TPR_PEND[t.cid] || (TPR_PEND[t.cid] = []);
+    let op = pend.find(x => x.txt === txt);
+    if (!op) { op = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), txt: txt }; pend.push(op); }
     if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today, reqId: op.id })) {
       /* hapus hanya operasi yang dikonfirmasi ini; operasi tertunda yang lebih baru tetap */
-      if (TPR_PEND[t.cid] === op) delete TPR_PEND[t.cid];
+      const i = pend.indexOf(op);
+      if (i >= 0) pend.splice(i, 1);
       if (f.prBaru === txt) delete f.prBaru;
       tprPaint(t);
     }
