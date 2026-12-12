@@ -104,6 +104,14 @@ Kode Apps Script **tidak** ikut ter-update otomatis dari GitHub. Setiap kali `Co
 
 **Report Klien (laporan setelah sesi)**: tab **Report Klien**. Strukturnya mengikuti laporan coach: Antropometri (otomatis dari pengukuran yang dipilih + catatan) → Kendala Client (rutinitas, tidur, stres, aktivitas, nutrisi, gut) → Analisa Permasalahan (core problem, goals, saran, langkah praktis) → Suplementasi → opsional → penutup + tanda tangan. Tombol ＋ di kotak Tidur/Stres menyisipkan ringkasan skor MCTQ/PSQI/Stres. Setiap simpan = versi baru (tab `ReportKlien`). **Cetak / PDF**: header "[RAHASIA]" dan footer "BUKAN REKOMENDASI MEDIS" di tiap halaman; flag internal, SCOFF/PHQ-2, dan catatan MI tidak ikut. Tanda tangan default diatur di `COACH_SIGN` (`coach/Index.html`). Tab **Report Internal** tetap untuk catatan coach.
 
+**Flag otomatis berbasis aturan** (dihitung di Console, juga untuk data lama, sumber "Aturan"):
+- **GERD + PPI rutin**: refluks/GERD dan rutin minum obat lambung (opsi intake atau nama obat omeprazole, lansoprazole, dll.). Kalau PPI rutin tanpa keluhan refluks tetap muncul sebagai pengingat.
+- **Vitamin D di atas batas atas**:
+  - dosis suplemen > 4.000 IU/hari (batas atas IOM 2011 untuk usia ≥ 9 th, Ross dkk., doi:10.1210/jc.2010-2704). Dosis mingguan dibagi 7, mcg × 40.
+  - atau kadar 25(OH)D > 50 ng/mL (125 nmol/L).
+  - Dibaca dari teks obat intake, catatan sesi, catatan pengukuran, dan catatan klien.
+- **PAR-Q+ tidak konsisten**: jawaban "Tidak" yang bertentangan dengan riwayat penyakit, tensi tercatat ≥ 140/90, keluhan pusing saat berdiri, obat resep penyakit kronis, atau cedera/nyeri sendi.
+
 **Batas body fat**: `BF_TARGET` (20% pria / 28% wanita, target coach) dan `BF_OBESITAS` (25% / 35%, definisi obesitas yang lazim di penelitian) di `coach/Index.html`. Referensi jurnal tampil di bawah tabel Antropometri.
 
 **Jam & tanggal di sheet**: Collector dan Coach menyimpan jam ("21:25") dan tanggal ("1988-03-02") sebagai teks. Data lama yang sudah diubah Sheets jadi nilai waktu (tanggal 30-12-1899) dibaca ulang dari tampilan sel, jadi Console dan prompt AI menampilkan "21:25", bukan tanggal 1899.
