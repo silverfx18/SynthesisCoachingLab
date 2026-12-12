@@ -2262,6 +2262,13 @@ async function tprClick(e) {
     /* Disimpan per klien di luar state form, jadi tetap ada setelah pindah klien lalu kembali */
     const pend = TPR_PEND[t.cid] || (TPR_PEND[t.cid] = []);
     let op = pend.find(x => x.txt === txt);
+    if (!op) {
+      /* Identitas retry hanya hidup selama halaman terbuka. Setelah muat ulang, PR berjudul sama yang sudah tercatat
+         bisa jadi hasil simpan yang responsnya hilang: minta konfirmasi eksplisit sebelum membuat PR kedua. */
+      const norm = x => String(x).replace(/s+/g, ' ').trim().toLowerCase();
+      const ada = st.pr.find(x => norm(x.teks) === norm(txt));
+      if (ada && !confirm('PR dengan isi yang sama sudah ada (PR#' + ada.prNo + '). Bila ini mengulang simpan yang responsnya hilang, batalkan. Tetap buat PR baru yang sengaja berjudul sama?')) return warn('Dibatalkan: PR#' + ada.prNo + ' sudah memuat isi yang sama.');
+    }
     if (!op) { op = { id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), txt: txt }; pend.push(op); }
     if (await tprSave({ jenis: 'pr', status: 'aktif', teks: txt, tanggal: today, reqId: op.id })) {
       /* hapus hanya operasi yang dikonfirmasi ini; operasi tertunda yang lebih baru tetap */
