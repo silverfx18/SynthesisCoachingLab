@@ -2265,7 +2265,7 @@ async function tprClick(e) {
     if (!op) {
       /* Identitas retry hanya hidup selama halaman terbuka. Setelah muat ulang, PR berjudul sama yang sudah tercatat
          bisa jadi hasil simpan yang responsnya hilang: minta konfirmasi eksplisit sebelum membuat PR kedua. */
-      const norm = x => String(x).replace(/s+/g, ' ').trim().toLowerCase();
+      const norm = x => String(x).replace(/\s+/g, ' ').trim().toLowerCase();
       const ada = st.pr.find(x => norm(x.teks) === norm(txt));
       if (ada && !confirm('PR dengan isi yang sama sudah ada (PR#' + ada.prNo + '). Bila ini mengulang simpan yang responsnya hilang, batalkan. Tetap buat PR baru yang sengaja berjudul sama?')) return warn('Dibatalkan: PR#' + ada.prNo + ' sudah memuat isi yang sama.');
     }
