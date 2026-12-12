@@ -801,23 +801,25 @@ function profileCardHtml() {
 }
 /* Baseline editor Profil: nilai bidang saat kartu digambar. Hanya bidang yang berbeda dari baseline
    (benar-benar diedit pada instans form ini) yang dikirim, jadi form usang tidak menimpa koreksi yang sudah dikomit. */
-let PF_BASE = {};
+let PF_BASE = {}, PF_INST = 0;   /* PF_INST: nomor instans editor Profil yang sedang tampil */
 const pfVal = el => el.value.trim();
 function pfEdited(base, sent) {
   const out = {};
   document.querySelectorAll('[data-pf]').forEach(el => {
     const k = el.dataset.pf, v = pfVal(el);
-    if (v !== String(base[k] == null ? '' : base[k]) && !(sent && k in sent && v === sent[k])) out[k] = v;
+    /* bidang yang sudah dikirim dibandingkan dengan nilai yang DIKIRIM, bidang lain dengan baseline */
+    const ref = sent && k in sent ? sent[k] : String(base[k] == null ? '' : base[k]);
+    if (v !== ref) out[k] = v;
   });
   return out;
 }
 function bindProfileCard() {
   const b = $('btnProfile'); if (!b) return;
-  PF_BASE = {};
+  PF_BASE = {}; PF_INST++;
   document.querySelectorAll('[data-pf]').forEach(el => { PF_BASE[el.dataset.pf] = pfVal(el); });
   b.addEventListener('click', async () => {
     const prof = pfEdited(PF_BASE, null);
-    const cid = CUR, gen = OPEN_GEN, tab = TAB, base = Object.assign({}, PF_BASE);
+    const cid = CUR, gen = OPEN_GEN, tab = TAB, inst = PF_INST;
     if (!Object.keys(prof).length) { $('pfMsg').textContent = 'Tidak ada perubahan untuk disimpan.'; return; }
     if (isBusy('pf')) return;
     BUSY.pf = gen;
@@ -828,9 +830,11 @@ function bindProfileCard() {
       await loadClients();
       if (!d || gen !== OPEN_GEN) { lateRefresh(cid); return; }
       if (TAB !== tab) return;   /* data tersimpan; tampilan tab lain tidak digambar ulang */
-      const edited = Object.keys(pfEdited(base, prof)).length > 0;
+      /* editor yang sama: bandingkan dengan nilai yang DIKIRIM; editor baru (digambar ulang): bandingkan dengan baseline-nya sendiri */
+      const sameEd = inst === PF_INST, sentRef = sameEd ? prof : null;
+      const edited = Object.keys(pfEdited(PF_BASE, sentRef)).length > 0;
       if (BUSY.pf === gen) delete BUSY.pf;
-      renderRingkasanKeep(prof, null, base);
+      renderRingkasanKeep(sentRef, null);
       if ($('pfMsg')) $('pfMsg').textContent = edited ? 'Ada perubahan belum disimpan (versi sebelumnya sudah tersimpan)' : 'Tersimpan ✓';
     } catch (e) { if (gen === OPEN_GEN && $('pfMsg')) $('pfMsg').textContent = 'Gagal: ' + (e.message || e); }
     finally { if (BUSY.pf === gen) delete BUSY.pf; if (gen === OPEN_GEN && $('btnProfile')) $('btnProfile').disabled = false; }
