@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const crypto = require('node:crypto');
 const source = fs.readFileSync('apps-script/coach/Code.gs', 'utf8');
 const props = new Map(), rows = {}, client = {clientId:'6281234567890'};
-let held = false, email = 'owner@example.invalid', failure = '', onAppend = null, appendCount = 0, trackerReads = 0;
+let held = false, email = 'owner@example.invalid', failure = '', onAppend = null, onSnapshot = null, appendCount = 0, trackerReads = 0;
 const lock = { waitLock() { if (held || failure === 'timeout') throw Error('lock timeout'); held = true; }, releaseLock() { assert.equal(held, true); held = false; } };
 function makeContext() {
   const ctx = { console, Session: { getActiveUser: () => ({ getEmail: () => email }), getEffectiveUser: () => ({ getEmail: () => 'owner@example.invalid' }) },
@@ -22,7 +22,7 @@ function makeContext() {
   };
   ctx.setClientField_ = (_, id, field, value) => { assert.equal(held, true); if (failure === 'side') { failure = ''; throw Error('side effect failure'); } client[field] = value; };
   ctx.readSheet_ = sheet => {
-    if (sheet === 'Klien') return [{...client}];
+    if (sheet === 'Klien') { const snapshot = {...client}; if (onSnapshot) { const f = onSnapshot; onSnapshot = null; f(); } return [snapshot]; }
     return (rows[sheet] || []).map(row => Object.fromEntries(Object.entries(row).map(([k,v]) => [k, typeof v === 'string' && v.startsWith("'") ? v.slice(1) : v])));
   };
   ctx.prToday_ = () => '2026-12-14';
@@ -63,11 +63,15 @@ for (const [i, payload] of [
 }
 
 assert.throws(() => ctx.apiSaveSesi(req('', {})), /ID permintaan/);
-for (const [i, payload] of [{tanggalUkur:'2026-02-31',bb:70}, {tanggalUkur:'2026-01-01'}, {tanggalUkur:'2026-01-01',bb:{}}, {tanggalUkur:'2026-01-01',bb:'no'}].entries()) {
+for (const [i, payload] of [{tanggalUkur:'2026-02-31',bb:70}, {tanggalUkur:'2026-01-01'}, {tanggalUkur:'2026-01-01',bb:{}}, {tanggalUkur:'2026-01-01',bb:'no'}, {tanggalUkur:'2026-01-01',bb:'0x46'}, {tanggalUkur:'2026-01-01',bb:'7e1'}, {tanggalUkur:'2026-01-01',bb:'1.2x'}].entries()) {
   const r = req('invalid0'+i, payload);
   assert.throws(() => ctx.apiSaveAntropometri(r));
   assert.equal(props.has('API_REQ_'+r.reqId), false, 'validation must precede pending');
 }
+const decimal = req('decimal01', {tanggalUkur:'2026-01-01',bb:'70,25',tb:'180.5'});
+ctx.apiSaveAntropometri(decimal);
+assert.equal(rows.Antropometri.at(-1).bb, 70.25);
+assert.equal(rows.Antropometri.at(-1).tb, 180.5);
 assert.throws(() => ctx.apiSaveReport(req('invalid09', {state:{tanggalReport:'2026-02-31'}})), /Tanggal/);
 const historical = {clientId: "'"+client.clientId, jenis:'pr', reqId:"'historical1", prNo:1, kunci:"'1", status:'aktif', teks:'old'};
 rows.TrackerPR.push(historical);
@@ -93,6 +97,19 @@ assert.equal(ctx.apiSaveSesi(side).ok, true);
 assert.equal(rows.Sesi.length, sideRows);
 assert.equal(client.terakhirAktif.toISOString(), '2099-01-01T00:00:00.000Z');
 assert.ok(client.Sesi);
+for (const [fn, payload, sheet] of cases.slice(0,2)) {
+  const r = req('collector' + String(n++), payload);
+  failure = 'after'; assert.throws(() => ctx[fn](r));
+  client.terakhirAktif = '2000-01-01T00:00:00.000Z';
+  client.coachAktifAt = '2000-01-01T00:00:00.000Z';
+  onSnapshot = () => { client.terakhirAktif = '2098-01-01T00:00:00.000Z'; };
+  const countBefore = rows[sheet].length;
+  assert.equal(ctx[fn](r).ok, true);
+  assert.equal(client.terakhirAktif, '2098-01-01T00:00:00.000Z');
+  assert.equal(rows[sheet].length, countBefore);
+}
+client.terakhirAktif = '2020-01-01T00:00:00.000Z'; client.coachAktifAt = '2021-01-01T00:00:00.000Z';
+assert.equal(ctx.getClients()[0].terakhirAktif, '2021-01-01T00:00:00.000Z');
 const trackerRetry = req('retrytrack1',{jenis:'pr',status:'aktif',teks:'new'});
 failure = 'result'; assert.throws(() => ctx.apiSaveTracker(trackerRetry));
 const count = rows.TrackerPR.length; assert.equal(ctx.apiSaveTracker(trackerRetry).ok, true); assert.equal(rows.TrackerPR.length, count);

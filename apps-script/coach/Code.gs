@@ -44,7 +44,7 @@ function getClients() {
       const aiSentAt = iso_(r.aiSentAt);
       return {
         clientId: String(r.clientId), nama: String(r.nama || ''),
-        terakhirAktif: iso_(r.terakhirAktif), pertamaKali: iso_(r.pertamaKali),
+        terakhirAktif: [iso_(r.terakhirAktif), iso_(r.coachAktifAt)].sort().pop(), pertamaKali: iso_(r.pertamaKali),
         done: done, lastDataAt: lastDataAt, aiSentAt: aiSentAt, aiAnalyzedAt: iso_(r.aiAnalyzedAt),
         // Ada data baru yang belum pernah disalin ke Claude
         needsAi: !!lastDataAt && (!aiSentAt || lastDataAt > aiSentAt)
@@ -122,7 +122,7 @@ function saveMeasurement(clientId, m) {
   assertCoach_();
   clientId = checkId_(clientId);
   m = m || {};
-  validateMeasurement_(m);
+  m = validateMeasurement_(m);
   const now = new Date();
   const id = now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
   const row = { submittedAt: now, clientId: "'" + clientId, nama: clean_(m.nama), id: "'" + id, tanggalUkur: "'" + m.tanggalUkur };
@@ -151,6 +151,7 @@ const MEAS_NUMERIC_FIELDS_ = ['bb', 'tb', 'perut', 'pinggang', 'panggul', 'dada'
 function validateMeasurement_(m) {
   if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error('Pengukuran wajib berupa objek.');
   if (typeof m.tanggalUkur !== 'string' || !ymdOk_(m.tanggalUkur)) throw new Error('Tanggal ukur tidak valid.');
+  const normalized = Object.assign({}, m);
   let filled = false;
   MEAS_NUMERIC_FIELDS_.concat(['tensi']).forEach(function (k) {
     const v = m[k];
@@ -159,10 +160,17 @@ function validateMeasurement_(m) {
     if (typeof v === 'string' && !v.trim()) return;
     if (k === 'tensi') {
       if (typeof v !== 'string') throw new Error('Tensi harus berupa teks.');
-    } else if (!isFinite(Number(String(v).replace(',', '.')))) throw new Error('Nilai pengukuran tidak valid: ' + k);
+    } else {
+      const text = String(v).trim();
+      if (typeof v === 'string' && !/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(text)) throw new Error('Nilai pengukuran tidak valid: ' + k);
+      const n = typeof v === 'number' ? v : Number(text.replace(',', '.'));
+      if (!isFinite(n)) throw new Error('Nilai pengukuran tidak valid: ' + k);
+      normalized[k] = n;
+    }
     filled = true;
   });
   if (!filled) throw new Error('Belum ada pengukuran yang diisi.');
+  return normalized;
 }
 
 // Report untuk klien (laporan setelah sesi). Setiap simpan = versi baru; isi lengkap di _state.
@@ -489,8 +497,8 @@ function apiResult_(operation, row) {
 function apiFinishRow_(ss, operation, clientId, row) {
   const at = row.submittedAt instanceof Date ? row.submittedAt : new Date(row.submittedAt);
   if (!isFinite(at.getTime())) throw new Error('Waktu baris tidak valid; rekonsiliasi manual diperlukan.');
-  const fields = operation === 'sesi' ? ['terakhirAktif', SESSION_SHEET] :
-    operation === 'antropometri' ? ['terakhirAktif', MEAS_SHEET] : operation === 'report' ? ['reportAt'] : ['trackerAt'];
+  const fields = operation === 'sesi' ? ['coachAktifAt', SESSION_SHEET] :
+    operation === 'antropometri' ? ['coachAktifAt', MEAS_SHEET] : operation === 'report' ? ['reportAt'] : ['trackerAt'];
   const client = readSheet_(CLIENT_SHEET).find(r => String(r.clientId) === clientId);
   if (!client) return;
   fields.forEach(function (field) {
@@ -566,6 +574,10 @@ function apiSaveReport(request) {
 function apiSaveSesi(request) {
   return apiWrite_(request, 'sesi', SESSION_SHEET, function (id, payload) { return saveSession(id, payload); });
 }
+function apiVersion() {
+  assertCoach_();
+  return { api: 'coach-write-2026-12-14-r3' };
+}
 function apiGetTracker(request) {
   assertCoach_();
   if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Objek permintaan wajib diisi.');
@@ -613,7 +625,7 @@ function readSheet_(name) {
 }
 
 // Kolom waktu kejadian (Date asli), tidak diubah jadi tanggal saja
-const TIMESTAMP_COLS = ['submittedAt', 'pertamaKali', 'terakhirAktif', 'aiSentAt', 'aiAnalyzedAt', 'reportAt', 'savedAt', 'trackerAt'];
+const TIMESTAMP_COLS = ['submittedAt', 'pertamaKali', 'terakhirAktif', 'coachAktifAt', 'aiSentAt', 'aiAnalyzedAt', 'reportAt', 'savedAt', 'trackerAt'];
 // Sheets otomatis mengubah teks "21:25" jadi waktu bertanggal 30-12-1899 dan "1988-03-02" jadi tanggal.
 // Kembalikan ke teks seperti yang diisi: jam → "HH:MM" (dari tampilan sel, supaya tidak kena
 // selisih zona waktu historis tahun 1899), tanggal tanpa jam → "yyyy-MM-dd" di zona waktu sheet.
