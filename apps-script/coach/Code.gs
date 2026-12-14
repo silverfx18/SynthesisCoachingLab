@@ -104,12 +104,13 @@ function saveSession(clientId, payload) {
   row._state = "'" + JSON.stringify(payload.state || {}).slice(0, MAX_RAW);
   row._raw = cleanRaw_(payload.raw);
 
+  if (apiContext_ && apiContext_.validateOnly) return;
   const lock = coachWriteLock_();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
-    appendObject_(ss, SESSION_SHEET, row);
-    touchClient_(ss, clientId, row.nama);
+    if (apiContext_) apiAppendAndFinish_(ss, SESSION_SHEET, row);
+    else { appendObject_(ss, SESSION_SHEET, row); touchClient_(ss, clientId, row.nama); }
   } finally {
     lock.releaseLock();
   }
@@ -121,7 +122,7 @@ function saveMeasurement(clientId, m) {
   assertCoach_();
   clientId = checkId_(clientId);
   m = m || {};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(m.tanggalUkur || ''))) throw new Error('Tanggal ukur wajib diisi.');
+  validateMeasurement_(m);
   const now = new Date();
   const id = now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
   const row = { submittedAt: now, clientId: "'" + clientId, nama: clean_(m.nama), id: "'" + id, tanggalUkur: "'" + m.tanggalUkur };
@@ -129,17 +130,39 @@ function saveMeasurement(clientId, m) {
     .filter(k => /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(k) && !(k in row))
     .slice(0, 80)
     .forEach(k => { row[k] = clean_(m[k]); });
+  if (apiContext_ && apiContext_.validateOnly) return;
   const lock = coachWriteLock_();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
-    appendObject_(ss, MEAS_SHEET, row);
-    setClientField_(ss, clientId, 'terakhirAktif', now);
-    setClientField_(ss, clientId, MEAS_SHEET, now);
+    if (apiContext_) apiAppendAndFinish_(ss, MEAS_SHEET, row);
+    else {
+      appendObject_(ss, MEAS_SHEET, row);
+      setClientField_(ss, clientId, 'terakhirAktif', now);
+      setClientField_(ss, clientId, MEAS_SHEET, now);
+    }
   } finally {
     lock.releaseLock();
   }
   return { ok: true, id: id };
+}
+
+const MEAS_NUMERIC_FIELDS_ = ['bb', 'tb', 'perut', 'pinggang', 'panggul', 'dada', 'leher', 'lenganKa', 'lenganKi', 'pahaKa', 'pahaKi', 'bfBia', 'otot', 'visceral', 'bmrAlat', 'rhr', 'gripKa', 'gripKi'];
+function validateMeasurement_(m) {
+  if (!m || typeof m !== 'object' || Array.isArray(m)) throw new Error('Pengukuran wajib berupa objek.');
+  if (typeof m.tanggalUkur !== 'string' || !ymdOk_(m.tanggalUkur)) throw new Error('Tanggal ukur tidak valid.');
+  let filled = false;
+  MEAS_NUMERIC_FIELDS_.concat(['tensi']).forEach(function (k) {
+    const v = m[k];
+    if (v === undefined || v === null || v === '') return;
+    if (typeof v !== 'number' && typeof v !== 'string') throw new Error('Nilai pengukuran tidak valid: ' + k);
+    if (typeof v === 'string' && !v.trim()) return;
+    if (k === 'tensi') {
+      if (typeof v !== 'string') throw new Error('Tensi harus berupa teks.');
+    } else if (!isFinite(Number(String(v).replace(',', '.')))) throw new Error('Nilai pengukuran tidak valid: ' + k);
+    filled = true;
+  });
+  if (!filled) throw new Error('Belum ada pengukuran yang diisi.');
 }
 
 // Report untuk klien (laporan setelah sesi). Setiap simpan = versi baru; isi lengkap di _state.
@@ -165,12 +188,13 @@ function saveReport(clientId, payload) {
     coreProblem: clean_(String(st.coreProblem || '').slice(0, 1000)),
     _state: "'" + json
   };
+  if (apiContext_ && apiContext_.validateOnly) return;
   const lock = coachWriteLock_();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
-    appendObject_(ss, REPORT_SHEET, row);
-    setClientField_(ss, clientId, 'reportAt', now);
+    if (apiContext_) apiAppendAndFinish_(ss, REPORT_SHEET, row);
+    else { appendObject_(ss, REPORT_SHEET, row); setClientField_(ss, clientId, 'reportAt', now); }
   } finally {
     lock.releaseLock();
   }
@@ -307,8 +331,11 @@ function saveTracker(clientId, e) {
         const reqId = String(e.reqId || '');
         if (!/^[a-z][a-z0-9]{7,23}$/.test(reqId)) throw new Error('ID permintaan tidak valid.');
         const mine = readSheet_(PR_SHEET).filter(r => String(r.clientId) === clientId && String(r.jenis) === 'pr');
-        if (mine.some(r => String(r.reqId) === reqId)) return trackerRows_(clientId);   /* retry operasi yang sudah tersimpan */
-        row.reqId = "'" + reqId;
+        if (mine.some(r => String(r.reqId) === reqId)) {
+          if (apiContext_) throw new Error('ID permintaan sudah dipakai oleh Tracker GUI.');
+          return trackerRows_(clientId);
+        }
+        if (!apiContext_) row.reqId = "'" + reqId;
         const nos = mine.map(r => parseInt(r.prNo, 10) || 0);
         kunci = String(nos.reduce((m, n) => Math.max(m, n), 0) + 1);
       } else if (!aktif('pr', kunci)) throw new Error('PR tidak ditemukan.');
@@ -363,13 +390,17 @@ function saveTracker(clientId, e) {
       kunci: "'" + kunci, periodeId: periodeId ? "'" + periodeId : '', tanggal: tanggal ? "'" + tanggal : '',
       prNo: prNo, status: status, nilai: nilai, teks: clean_(teks)
     });
-    appendObject_(ss, PR_SHEET, row);
-    try { setClientField_(ss, clientId, 'trackerAt', now); } catch (err) { /* penanda waktu saja; baris sudah tersimpan */ }
+    if (apiContext_ && apiContext_.validateOnly) return;
+    if (apiContext_) apiAppendAndFinish_(ss, PR_SHEET, row);
+    else {
+      appendObject_(ss, PR_SHEET, row);
+      try { setClientField_(ss, clientId, 'trackerAt', now); } catch (err) { /* penanda waktu saja; baris sudah tersimpan */ }
+    }
     SpreadsheetApp.flush();   // tuntaskan penulisan sebelum lock dilepas
   } finally {
     lock.releaseLock();
   }
-  return trackerRows_(clientId);
+  return apiContext_ ? { ok: true } : trackerRows_(clientId);
 }
 
 /* Tanggal kalender sungguhan (31 Feb, bulan 13 ditolak) dan tahun wajar */
@@ -441,12 +472,41 @@ function trackerRows_(clientId) {
 }
 
 
-/* CLI API: a pending record blocks unsafe retries after an interrupted write. */
+/* API writes reuse the existing validation and hold one script lock. */
 let apiWriteLocked_ = false;
+let apiContext_ = null;
 function coachWriteLock_() {
   return apiWriteLocked_ ? { waitLock: function () {}, releaseLock: function () {} } : LockService.getScriptLock();
 }
-function apiWrite_(request, operation, save) {
+function apiResult_(operation, row) {
+  if (operation === 'antropometri') {
+    if (!row.id) throw new Error('Metadata hasil belum lengkap; rekonsiliasi manual diperlukan.');
+    return { ok: true, id: String(row.id).replace(/^'/, '') };
+  }
+  if (operation === 'tracker') return { ok: true };
+  return { ok: true, savedAt: iso_(row.submittedAt) };
+}
+function apiFinishRow_(ss, operation, clientId, row) {
+  const at = row.submittedAt instanceof Date ? row.submittedAt : new Date(row.submittedAt);
+  if (!isFinite(at.getTime())) throw new Error('Waktu baris tidak valid; rekonsiliasi manual diperlukan.');
+  const fields = operation === 'sesi' ? ['terakhirAktif', SESSION_SHEET] :
+    operation === 'antropometri' ? ['terakhirAktif', MEAS_SHEET] : operation === 'report' ? ['reportAt'] : ['trackerAt'];
+  const client = readSheet_(CLIENT_SHEET).find(r => String(r.clientId) === clientId);
+  if (!client) return;
+  fields.forEach(function (field) {
+    const old = client[field];
+    if (old && !isFinite(new Date(old).getTime())) throw new Error('Waktu klien tidak valid; rekonsiliasi manual diperlukan.');
+    if (!old || new Date(old).getTime() < at.getTime()) setClientField_(ss, clientId, field, at);
+  });
+}
+function apiAppendAndFinish_(ss, sheet, row) {
+  row.apiReqId = "'" + apiContext_.reqId;
+  row.apiFingerprint = "'" + apiContext_.fingerprint;
+  row.apiOperation = apiContext_.operation;
+  appendObject_(ss, sheet, row);
+  apiFinishRow_(ss, apiContext_.operation, apiContext_.clientId, row);
+}
+function apiWrite_(request, operation, sheet, save) {
   assertCoach_();
   if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Objek permintaan wajib diisi.');
   const reqId = String(request.reqId || '');
@@ -458,39 +518,53 @@ function apiWrite_(request, operation, save) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
+    apiWriteLocked_ = true;
+    apiContext_ = { reqId: reqId, fingerprint: fingerprint, operation: operation, clientId: clientId, validateOnly: false };
     const existing = props.getProperty(key);
     if (existing) {
       const record = JSON.parse(existing);
       if (record.fingerprint !== fingerprint) throw new Error('ID permintaan sudah dipakai untuk data lain.');
-      if (!record.result) throw new Error('Hasil permintaan belum pasti; periksa data sebelum rekonsiliasi manual.');
-      return record.result;
+      if (record.result) return record.result;
+      const matches = readSheet_(sheet).filter(r => String(r.apiReqId || '') === reqId);
+      if (matches.length !== 1) throw new Error('Baris permintaan belum pasti; rekonsiliasi manual diperlukan.');
+      const row = matches[0];
+      if (String(row.apiFingerprint || '') !== fingerprint || String(row.apiOperation || '') !== operation || String(row.clientId || '') !== clientId)
+        throw new Error('Metadata baris tidak cocok; rekonsiliasi manual diperlukan.');
+      const result = apiResult_(operation, row);
+      apiFinishRow_(openSS_(), operation, clientId, row);
+      SpreadsheetApp.flush();
+      props.setProperty(key, JSON.stringify({ fingerprint: fingerprint, result: result }));
+      return result;
     }
+    apiContext_.validateOnly = true;
+    save(clientId, request.payload, reqId);
+    apiContext_.validateOnly = false;
     props.setProperty(key, JSON.stringify({ fingerprint: fingerprint }));
-    apiWriteLocked_ = true;
     const result = save(clientId, request.payload, reqId);
     SpreadsheetApp.flush();
     props.setProperty(key, JSON.stringify({ fingerprint: fingerprint, result: result }));
     return result;
   } finally {
+    apiContext_ = null;
     apiWriteLocked_ = false;
     lock.releaseLock();
   }
 }
 function apiSaveTracker(request) {
-  return apiWrite_(request, 'tracker', function (id, payload, reqId) {
+  return apiWrite_(request, 'tracker', PR_SHEET, function (id, payload, reqId) {
     const entry = Object.assign({}, payload, { reqId: reqId });
     saveTracker(id, entry);
     return { ok: true };
   });
 }
 function apiSaveAntropometri(request) {
-  return apiWrite_(request, 'antropometri', function (id, payload) { return saveMeasurement(id, payload); });
+  return apiWrite_(request, 'antropometri', MEAS_SHEET, function (id, payload) { return saveMeasurement(id, payload); });
 }
 function apiSaveReport(request) {
-  return apiWrite_(request, 'report', function (id, payload) { return saveReport(id, payload); });
+  return apiWrite_(request, 'report', REPORT_SHEET, function (id, payload) { return saveReport(id, payload); });
 }
 function apiSaveSesi(request) {
-  return apiWrite_(request, 'sesi', function (id, payload) { return saveSession(id, payload); });
+  return apiWrite_(request, 'sesi', SESSION_SHEET, function (id, payload) { return saveSession(id, payload); });
 }
 function apiGetTracker(request) {
   assertCoach_();
