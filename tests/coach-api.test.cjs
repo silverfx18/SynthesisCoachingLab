@@ -108,6 +108,23 @@ for (const [fn, payload, sheet] of cases.slice(0,2)) {
   assert.equal(client.terakhirAktif, '2098-01-01T00:00:00.000Z');
   assert.equal(rows[sheet].length, countBefore);
 }
+const sheetDate = vm.runInContext("new Date('2026-12-14T06:00:00.000Z')", ctx);
+assert.equal(ctx.latestActivity_(sheetDate, '2026-12-14T12:00:00+07:00'), '2026-12-14T06:00:00.000Z');
+assert.equal(ctx.latestActivity_('2026-12-14T12:00:00+07:00', sheetDate), '2026-12-14T06:00:00.000Z');
+assert.equal(ctx.latestActivity_('2026-12-14T14:00:00+07:00', sheetDate), '2026-12-14T07:00:00.000Z');
+assert.equal(ctx.latestActivity_(sheetDate, undefined), '2026-12-14T06:00:00.000Z');
+assert.equal(ctx.latestActivity_('not a date', '2026-12-14T12:00:00+07:00'), '2026-12-14T05:00:00.000Z');
+assert.equal(ctx.latestActivity_('', 'bad date'), '');
+const readOriginal = ctx.readSheet_;
+ctx.readSheet_ = sheet => sheet === 'Klien' ? [
+  {clientId:'6281111111111',terakhirAktif:'2026-12-14T12:00:00+07:00',coachAktifAt:sheetDate},
+  {clientId:'6282222222222',terakhirAktif:'2026-12-14T14:00:00+07:00'},
+  {clientId:'6283333333333',terakhirAktif:'bad'}
+] : readOriginal(sheet);
+assert.equal(ctx.getClients().map(x => x.clientId).join(','), '6282222222222,6281111111111,6283333333333');
+assert.equal(ctx.getClients()[1].terakhirAktif, '2026-12-14T06:00:00.000Z');
+ctx.readSheet_ = readOriginal;
+
 client.terakhirAktif = '2020-01-01T00:00:00.000Z'; client.coachAktifAt = '2021-01-01T00:00:00.000Z';
 assert.equal(ctx.getClients()[0].terakhirAktif, '2021-01-01T00:00:00.000Z');
 const trackerRetry = req('retrytrack1',{jenis:'pr',status:'aktif',teks:'new'});

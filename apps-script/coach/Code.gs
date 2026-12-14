@@ -34,6 +34,15 @@ function doGet() {
 
 /* ── API untuk Index.html (google.script.run) ────────────────────────────── */
 
+function latestActivity_(collector, coach) {
+  const times = [collector, coach].map(function (value) {
+    if (value === null || value === undefined || value === '') return NaN;
+    if (!(value instanceof Date) && typeof value !== 'string') return NaN;
+    return new Date(value).getTime();
+  }).filter(function (value) { return isFinite(value); });
+  return times.length ? new Date(Math.max.apply(null, times)).toISOString() : '';
+}
+
 function getClients() {
   assertCoach_();
   const rows = readSheet_(CLIENT_SHEET);
@@ -44,7 +53,7 @@ function getClients() {
       const aiSentAt = iso_(r.aiSentAt);
       return {
         clientId: String(r.clientId), nama: String(r.nama || ''),
-        terakhirAktif: [iso_(r.terakhirAktif), iso_(r.coachAktifAt)].sort().pop(), pertamaKali: iso_(r.pertamaKali),
+        terakhirAktif: latestActivity_(r.terakhirAktif, r.coachAktifAt), pertamaKali: iso_(r.pertamaKali),
         done: done, lastDataAt: lastDataAt, aiSentAt: aiSentAt, aiAnalyzedAt: iso_(r.aiAnalyzedAt),
         // Ada data baru yang belum pernah disalin ke Claude
         needsAi: !!lastDataAt && (!aiSentAt || lastDataAt > aiSentAt)
@@ -576,7 +585,7 @@ function apiSaveSesi(request) {
 }
 function apiVersion() {
   assertCoach_();
-  return { api: 'coach-write-2026-12-14-r3' };
+  return { api: 'coach-write-2026-12-14-r4' };
 }
 function apiGetTracker(request) {
   assertCoach_();
