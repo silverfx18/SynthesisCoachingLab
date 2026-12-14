@@ -104,7 +104,7 @@ function saveSession(clientId, payload) {
   row._state = "'" + JSON.stringify(payload.state || {}).slice(0, MAX_RAW);
   row._raw = cleanRaw_(payload.raw);
 
-  const lock = LockService.getScriptLock();
+  const lock = coachWriteLock_();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
@@ -129,7 +129,7 @@ function saveMeasurement(clientId, m) {
     .filter(k => /^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(k) && !(k in row))
     .slice(0, 80)
     .forEach(k => { row[k] = clean_(m[k]); });
-  const lock = LockService.getScriptLock();
+  const lock = coachWriteLock_();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
@@ -165,7 +165,7 @@ function saveReport(clientId, payload) {
     coreProblem: clean_(String(st.coreProblem || '').slice(0, 1000)),
     _state: "'" + json
   };
-  const lock = LockService.getScriptLock();
+  const lock = coachWriteLock_();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
@@ -281,7 +281,7 @@ function saveTracker(clientId, e) {
   let kunci = String(e.kunci || ''), periodeId = '', prNo = '', nilai = '';
   let teks = String(e.teks || '').replace(/\s+/g, ' ').trim();
 
-  const lock = LockService.getScriptLock();
+  const lock = coachWriteLock_();
   lock.waitLock(15000);
   try {
     const ss = openSS_();
@@ -438,6 +438,64 @@ function trackerRows_(clientId) {
       tanggal: String(r.tanggal || ''), prNo: r.prNo === '' ? '' : Number(r.prNo), status: String(r.status || ''),
       nilai: r.nilai === '' ? '' : Number(r.nilai), teks: String(r.teks || '')
     }));
+}
+
+
+/* CLI API: a pending record blocks unsafe retries after an interrupted write. */
+let apiWriteLocked_ = false;
+function coachWriteLock_() {
+  return apiWriteLocked_ ? { waitLock: function () {}, releaseLock: function () {} } : LockService.getScriptLock();
+}
+function apiWrite_(request, operation, save) {
+  assertCoach_();
+  if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Objek permintaan wajib diisi.');
+  const reqId = String(request.reqId || '');
+  if (!/^[a-z][a-z0-9]{7,23}$/.test(reqId)) throw new Error('ID permintaan tidak valid.');
+  const clientId = checkId_(request.clientId);
+  if (!request.payload || typeof request.payload !== 'object' || Array.isArray(request.payload)) throw new Error('Payload wajib berupa objek.');
+  const fingerprint = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([operation, clientId, request.payload])));
+  const props = PropertiesService.getScriptProperties(), key = 'API_REQ_' + reqId;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const existing = props.getProperty(key);
+    if (existing) {
+      const record = JSON.parse(existing);
+      if (record.fingerprint !== fingerprint) throw new Error('ID permintaan sudah dipakai untuk data lain.');
+      if (!record.result) throw new Error('Hasil permintaan belum pasti; periksa data sebelum rekonsiliasi manual.');
+      return record.result;
+    }
+    props.setProperty(key, JSON.stringify({ fingerprint: fingerprint }));
+    apiWriteLocked_ = true;
+    const result = save(clientId, request.payload, reqId);
+    SpreadsheetApp.flush();
+    props.setProperty(key, JSON.stringify({ fingerprint: fingerprint, result: result }));
+    return result;
+  } finally {
+    apiWriteLocked_ = false;
+    lock.releaseLock();
+  }
+}
+function apiSaveTracker(request) {
+  return apiWrite_(request, 'tracker', function (id, payload, reqId) {
+    const entry = Object.assign({}, payload, { reqId: reqId });
+    saveTracker(id, entry);
+    return { ok: true };
+  });
+}
+function apiSaveAntropometri(request) {
+  return apiWrite_(request, 'antropometri', function (id, payload) { return saveMeasurement(id, payload); });
+}
+function apiSaveReport(request) {
+  return apiWrite_(request, 'report', function (id, payload) { return saveReport(id, payload); });
+}
+function apiSaveSesi(request) {
+  return apiWrite_(request, 'sesi', function (id, payload) { return saveSession(id, payload); });
+}
+function apiGetTracker(request) {
+  assertCoach_();
+  if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Objek permintaan wajib diisi.');
+  return getTracker(request.clientId);
 }
 
 /* ── Internal ─────────────────────────────────────────────────────────────── */
