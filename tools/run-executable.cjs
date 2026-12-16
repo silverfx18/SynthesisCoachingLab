@@ -5,6 +5,11 @@ const allowed = new Set(['apiVersion', 'apiGetTracker', 'apiSaveTracker', 'apiSa
 class StageError extends Error {
   constructor(code) { super(code); this.code = code; }
 }
+function hasNonFiniteNumber(value) {
+  if (typeof value === 'number') return !Number.isFinite(value);
+  if (value && typeof value === 'object') return Object.values(value).some(hasNonFiniteNumber);
+  return false;
+}
 function validateConfig(config) {
   const forbidden = /\/auth\/(?:script\.(?:projects|deployments|webapp\.deploy)|cloud-platform|service\.management|logging(?:\.|$)|drive(?:\.|$))/;
   if (!config || typeof config.clientId !== 'string' || !config.clientId || !Array.isArray(config.scopes) || !config.scopes.length || config.scopes.some(s => typeof s !== 'string' || !s || /\s/.test(s) || forbidden.test(s)) || new Set(config.scopes).size !== config.scopes.length) throw new StageError('PRECHECK_FAILED');
@@ -12,6 +17,7 @@ function validateConfig(config) {
 async function run(input, credentials, config, request = fetch) {
   if (!input || typeof input !== 'object' || !/^[A-Za-z0-9_-]{10,200}$/.test(input.deploymentId || '') || !allowed.has(input.function) || !Array.isArray(input.parameters)) throw new StageError('PRECHECK_FAILED');
   if (input.function === 'apiVersion' ? input.parameters.length !== 0 : input.parameters.length !== 1 || !input.parameters[0] || typeof input.parameters[0] !== 'object' || Array.isArray(input.parameters[0])) throw new StageError('PRECHECK_FAILED');
+  if (hasNonFiniteNumber(input.parameters)) throw new StageError('PRECHECK_FAILED');
   if (!credentials || credentials.type !== 'authorized_user' || !credentials.client_id || !credentials.client_secret || !credentials.refresh_token) throw new StageError('PRECHECK_FAILED');
   validateConfig(config);
   if (credentials.client_id !== config.clientId) throw new StageError('PRECHECK_FAILED');

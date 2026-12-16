@@ -595,7 +595,7 @@ function apiSaveSesi(request) {
 }
 function apiVersion() {
   assertCoach_();
-  return { api: 'coach-write-2026-12-14-r4' };
+  return { api: 'coach-write-2026-12-14-r5' };
 }
 function apiGetTracker(request) {
   assertCoach_();

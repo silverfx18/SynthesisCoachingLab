@@ -68,6 +68,31 @@ failure = 'after'; assert.throws(() => ctx.apiSaveSesi(canonicalPending));
 const pendingCount = rows.Sesi.length;
 assert.equal(ctx.apiSaveSesi({...canonicalPending, payload:{extra:'value', data:{extra:canonicalB, nama:'Synthetic'}}}).ok, true);
 assert.equal(rows.Sesi.length, pendingCount);
+assert.equal(ctx.apiVersion().api, 'coach-write-2026-12-14-r5');
+// Build records and complete row metadata as the previous JSON.stringify version did.
+for (const [i, payload] of [{data:{z:1,a:2}}, {data:{a:2,z:1}}].entries()) {
+  const legacyHash = crypto.createHash('sha256').update(JSON.stringify(['sesi', client.clientId, payload])).digest('base64url');
+  for (const pending of [false, true]) {
+    const r = req('legacy' + i + (pending ? 'pending' : 'finished'), payload);
+    if (pending) { failure = 'after'; assert.throws(() => ctx.apiSaveSesi(r)); }
+    else ctx.apiSaveSesi(r);
+    const key = 'API_REQ_' + r.reqId, record = JSON.parse(props.get(key));
+    record.fingerprint = legacyHash;
+    props.set(key, JSON.stringify(record));
+    rows.Sesi.at(-1).apiFingerprint = "'" + legacyHash;
+    const beforeRows = JSON.stringify(rows.Sesi), beforeProps = JSON.stringify([...props]);
+    if (i === 0) {
+      assert.throws(() => ctx.apiSaveSesi(r), /sudah dipakai/);
+      assert.equal(JSON.stringify(rows.Sesi), beforeRows);
+      assert.equal(JSON.stringify([...props]), beforeProps);
+    } else {
+      assert.equal(ctx.apiSaveSesi(r).ok, true);
+      assert.equal(JSON.stringify(rows.Sesi), beforeRows);
+      assert.equal(JSON.parse(props.get(key)).fingerprint, legacyHash);
+      assert.ok(JSON.parse(props.get(key)).result);
+    }
+  }
+}
 assert.equal(trackerReads, 0, 'CLI must not reread tracker results');
 assert.equal(ctx.apiGetTracker({clientId:client.clientId}).length, 2);
 for (const [i, payload] of [
