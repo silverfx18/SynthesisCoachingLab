@@ -523,6 +523,16 @@ function apiAppendAndFinish_(ss, sheet, row) {
   appendObject_(ss, sheet, row);
   apiFinishRow_(ss, apiContext_.operation, apiContext_.clientId, row);
 }
+// API payloads are JSON values; serialize object keys in a stable order at every depth.
+function apiCanonicalJson_(value) {
+  if (Array.isArray(value)) return '[' + value.map(apiCanonicalJson_).join(',') + ']';
+  if (value !== null && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map(function (key) {
+      return JSON.stringify(key) + ':' + apiCanonicalJson_(value[key]);
+    }).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
 function apiWrite_(request, operation, sheet, save) {
   assertCoach_();
   if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Objek permintaan wajib diisi.');
@@ -530,7 +540,7 @@ function apiWrite_(request, operation, sheet, save) {
   if (!/^[a-z][a-z0-9]{7,23}$/.test(reqId)) throw new Error('ID permintaan tidak valid.');
   const clientId = checkId_(request.clientId);
   if (!request.payload || typeof request.payload !== 'object' || Array.isArray(request.payload)) throw new Error('Payload wajib berupa objek.');
-  const fingerprint = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify([operation, clientId, request.payload])));
+  const fingerprint = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, apiCanonicalJson_([operation, clientId, request.payload])));
   const props = PropertiesService.getScriptProperties(), key = 'API_REQ_' + reqId;
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);

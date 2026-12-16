@@ -47,8 +47,29 @@ for (const [fn, payload, sheet] of cases) {
   assert.equal(rows[sheet].at(-1).apiReqId, "'" + r.reqId);
   assert.throws(() => ctx[fn]({...r, payload: {...payload, extra: 1}}), /sudah dipakai/);
 }
+// scripts.run may reorder keys at any depth, including inside arrays.
+const canonicalA = {z:5, data:{nested:{b:true,a:null}, items:[{y:'two',x:5}, {b:2,a:1}]}, a:'text'};
+const canonicalB = {a:'text', data:{items:[{x:5.0,y:'two'}, {a:1,b:2}], nested:{a:null,b:true}}, z:5.0};
+assert.equal(ctx.apiCanonicalJson_(canonicalA), ctx.apiCanonicalJson_(canonicalB));
+assert.notEqual(ctx.apiCanonicalJson_(canonicalA), ctx.apiCanonicalJson_({...canonicalB, z:6}));
+assert.notEqual(ctx.apiCanonicalJson_(canonicalA), ctx.apiCanonicalJson_({...canonicalB, data:{...canonicalB.data, items:[...canonicalB.data.items].reverse()}}));
+for (const [fn, payload, sheet] of cases) {
+  const validPayload = fn === 'apiSaveTracker' ? {jenis:'fu', status:'terlewat', tanggal:'2026-01-06'} : payload;
+  const firstPayload = {...validPayload, extra:canonicalA};
+  const retryPayload = {extra:canonicalB, ...Object.fromEntries(Object.entries(validPayload).reverse())};
+  const r = req('canonical' + n++, firstPayload), prior = (rows[sheet] || []).length;
+  const result = ctx[fn](r);
+  assert.equal(JSON.stringify(ctx[fn]({...r, payload:retryPayload})), JSON.stringify(result));
+  assert.equal(rows[sheet].length, prior + 1);
+  assert.throws(() => ctx[fn]({...r, payload:{...retryPayload, extra:{...canonicalB, z:6}}}), /sudah dipakai/);
+}
+const canonicalPending = req('canonicalpending', {data:{nama:'Synthetic', extra:canonicalA}, extra:'value'});
+failure = 'after'; assert.throws(() => ctx.apiSaveSesi(canonicalPending));
+const pendingCount = rows.Sesi.length;
+assert.equal(ctx.apiSaveSesi({...canonicalPending, payload:{extra:'value', data:{extra:canonicalB, nama:'Synthetic'}}}).ok, true);
+assert.equal(rows.Sesi.length, pendingCount);
 assert.equal(trackerReads, 0, 'CLI must not reread tracker results');
-assert.equal(ctx.apiGetTracker({clientId:client.clientId}).length, 1);
+assert.equal(ctx.apiGetTracker({clientId:client.clientId}).length, 2);
 for (const [i, payload] of [
   {jenis:'pr',status:'aktif',teks:'Synthetic task'},
   {jenis:'harian',status:'ya',tanggal:'2026-01-05'},
