@@ -20,6 +20,12 @@ const {run} = require('../tools/run-executable.cjs');
     };
     return {calls,request};
   }
+  for (const number of [Infinity, -Infinity, NaN, JSON.parse('1e400')]) {
+    const invalid = {...input, parameters:[{payload:{nested:[{number}]}}]};
+    const m = mock({ok:true,data:token}, null);
+    await assert.rejects(run(invalid, credentials, config, m.request), /PRECHECK_FAILED/);
+    assert.equal(m.calls.length, 0);
+  }
   const explicit = mock({ok:true,data:token}, null);
   assert.deepEqual(await run(input,credentials,config,explicit.request),{response:{ok:true}});
   assert.equal(explicit.calls.length,2);
@@ -59,6 +65,10 @@ const {run} = require('../tools/run-executable.cjs');
   try {
     const auth = path.join(temp,'auth.json'), conf = path.join(temp,'config.json'), preload = path.join(temp,'fetch.cjs');
     fs.writeFileSync(auth,JSON.stringify({tokens:{silver:credentials}})); fs.writeFileSync(conf,JSON.stringify(config));
+    fs.writeFileSync(preload, "global.fetch=async()=>{throw Error('unexpected network');};");
+    const overflowInput = JSON.stringify(input).replace('"payload":{}', '"payload":{"nested":[1e400]}');
+    const overflow = spawnSync(process.execPath,['--require',preload,'tools/run-executable.cjs',auth,'silver',conf],{input:overflowInput,encoding:'utf8'});
+    assert.notEqual(overflow.status,0); assert.equal(overflow.stdout,''); assert.match(overflow.stderr,/PRECHECK_FAILED/);
     for (const stage of [0,1,2]) {
       fs.writeFileSync(preload,stage === 2 ? `let n=0; global.fetch=async()=>{if(n++===1) throw Error('redirect synthetic-secret'); return {ok:true,json:async()=>({access_token:'test-token'})};};` : `let n=0; global.fetch=async()=>{if(n++===${stage}) throw Error('redirect synthetic-secret'); return {ok:true,json:async()=>(${JSON.stringify(token)})};};`);
       const result = spawnSync(process.execPath,['--require',preload,'tools/run-executable.cjs',auth,'silver',conf],{input:JSON.stringify(input),encoding:'utf8'});
