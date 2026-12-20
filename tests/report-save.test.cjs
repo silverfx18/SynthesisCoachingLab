@@ -10,7 +10,7 @@ const setup = (extra = '') => {
 };
 test('version selector uses escaped identities, and resolves the selected identity', () => {
   const c = setup();
-  vm.runInContext(`let CD={reports:[{id:'v&2', canRevise:true, submittedAt:'2026-01-02',data:{coreProblem:'two'}},{id:'v1',canRevise:true,submittedAt:'2026-01-01',data:{coreProblem:'one'}}]}; let RK_OPEN='v1', RK_DIRTY=false,RK={},RK_EP=0,RK_LAST='',RK_NOTE=''; const handlers={}; const els={}; function $(k){return els[k] ||= {addEventListener:(event,fn)=>handlers[k]=fn}}; function esc(s){return String(s).replaceAll('&','&amp;')} function fmtDate(x){return x} function isBusy(){return false} function rkStatus(){return ''} function rkShowStatus(){} function rkStale(){return false} function renderRK(){} function confirm(){return true} function rkSave(){} function rkReload(){} function rkAiImport(){} function copyText(){} function buildReportPrompt(){}; const window={print(){}}; ${part(html, 'function rkBarHtml()', 'function renderRK()')}`, c);
+  vm.runInContext(`let CUR='A',OPEN_GEN=1,RK_PEND={}; let CD={reports:[{id:'v&2', canRevise:true, submittedAt:'2026-01-02',data:{coreProblem:'two'}},{id:'v1',canRevise:true,submittedAt:'2026-01-01',data:{coreProblem:'one'}}]}; let RK_OPEN='v1', RK_DIRTY=false,RK={},RK_EP=0,RK_LAST='',RK_NOTE=''; const handlers={}; const els={}; function $(k){return els[k] ||= {addEventListener:(event,fn)=>handlers[k]=fn}}; function esc(s){return String(s).replaceAll('&','&amp;')} function fmtDate(x){return x} function isBusy(){return false} function rkStatus(){return ''} function rkShowStatus(){} function rkStale(){return false} function renderRK(){} function confirm(){return true} function rkSave(){} function rkReload(){} function rkAiImport(){} function copyText(){} function buildReportPrompt(){}; const window={print(){}}; ${part(html, 'function rkBarHtml()', 'function renderRK()')}`, c);
   assert.match(vm.runInContext('rkBarHtml()', c), /value="v&amp;2"/);
   vm.runInContext("rkBindBar(); handlers.rkVer({target:{value:'v1'}})", c);
   assert.equal(vm.runInContext('RK_OPEN', c), 'v1');
@@ -77,4 +77,33 @@ test('retry after failed append resolves the stamped legacy alias', () => {
   const result=c.saveReport('A',payload);
   assert.equal(result.replaced,true); assert.equal(rows.length,2);
   assert.equal(rows[1].replaces,rows[0].rid);
+});
+
+test('Unicode-equivalent legacy values retain strict ordering', () => {
+  let rows=[{clientId:'A',submittedAt:'2026-01-01',_state:'Caf?'},{clientId:'A',submittedAt:'2026-01-01',_state:'Cafe\u0301'}];
+  const c=setup({REPORT_SHEET:'R',readSheet_:()=>rows,iso_:String,reportRecord_:x=>({id:x.id,text:x.row._state})});
+  vm.runInContext(part(code,'function reportRows_(', '// Report untuk klien (laporan setelah sesi).'),c);
+  const first=JSON.stringify(c.reportList_('A')); rows.reverse(); assert.equal(JSON.stringify(c.reportList_('A')),first);
+});
+test('API uses reqId rather than GUI operation id and accepts ISO measurement timestamps', () => {
+  const harness=fs.readFileSync('tests/coach-api.test.cjs','utf8').split('const ctx = makeContext(), other = makeContext();')[0];
+  vm.runInNewContext(harness + `
+    const ctx=makeContext();
+    const a={reqId:'requestone1',clientId:client.clientId,payload:{opId:'same',state:{coreProblem:'one',ukurTanggal:'2026-01-01T00:00:00.000Z'}}};
+    const b={reqId:'requesttwo2',clientId:client.clientId,payload:{opId:'same',state:{coreProblem:'two'}}};
+    ctx.apiSaveReport(a); ctx.apiSaveReport(b);
+    assert.equal(rows.ReportKlien.length,2);
+    assert.equal(JSON.parse(rows.ReportKlien[0]._state.slice(1)).ukurTanggal,'2026-01-01');
+    assert.equal(JSON.parse(rows.ReportKlien[1]._state.slice(1)).coreProblem,'two');
+  `,{require,console});
+});
+test('failed revision remains retryable after refreshed list removes its target', async () => {
+  const calls=[]; const c=setup({writeApi:(...args)=>new Promise((resolve,reject)=>calls.push({args,resolve,reject}))});
+  vm.runInContext(`let CUR='A',OPEN_GEN=1,RK={text:'draft'},RK_EP=1,RK_OPEN='v1',RK_DIRTY=true,RK_LAST='',RK_NOTE='',RK_STALE_AT=null,RK_STALE_CLIENT=null,RK_PEND=Object.create(null),READ_SEQ=0,READ_APPLIED=0,TAB='other',CD={reports:[{id:'v1',canRevise:true}]},BUSY={}; let seq=0; function isBusy(k){return BUSY[k]===OPEN_GEN} function $(){return null} function rkShowStatus(){} function rkNewOp(){return 'op'+ ++seq} function clientName(){return 'Synthetic'} function cloneJ(v){return JSON.parse(JSON.stringify(v))} function fmtDate(x){return x} function renderRK(){} function rkSyncBar(){} function confirm(){return true} async function readCD(){READ_APPLIED=++READ_SEQ;return CD} ${part(html,'function rkPendingRevision()', 'function rkSyncBar()')} ${part(html,'async function rkSave(', '/* ═════════')}`,c);
+  const first=vm.runInContext('rkSave(true)',c); calls[0].reject(Error('lost')); await first;
+  vm.runInContext("CD.reports=[{id:'v2',canRevise:true}]",c);
+  assert.equal(vm.runInContext('rkPendingRevision()',c),true);
+  const retry=vm.runInContext('rkSave(true)',c);
+  assert.equal(calls[1].args[2].opId,calls[0].args[2].opId); assert.equal(calls[1].args[2].replaces,'v1');
+  calls[1].resolve({id:'v2',savedAt:'2026-01-01',replaced:true}); await retry;
 });

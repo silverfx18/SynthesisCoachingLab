@@ -183,7 +183,7 @@ function validateMeasurement_(m) {
 // Baris lama tanpa rid memakai id "L"+submittedAt; bila dua baris lama kembar, keduanya tidak bisa direvisi.
 function reportRows_(clientId) {
   const rows = readSheet_(REPORT_SHEET).filter(r => String(r.clientId) === clientId);
-  rows.sort((a, b) => reportStableKey_(a).localeCompare(reportStableKey_(b)));
+  rows.sort((a, b) => reportCompare_(reportStableKey_(a), reportStableKey_(b)));
   const seen = {}, total = {};
   rows.forEach(r => { const k = r.rid ? String(r.legacyAlias || '') : 'L' + iso_(r.submittedAt); if (k) total[k] = (total[k] || 0) + 1; });
   return rows.map((r, i) => {
@@ -195,6 +195,7 @@ function reportRows_(clientId) {
     return { row: r, id: id, canRevise: can, pos: i };
   });
 }
+function reportCompare_(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 function reportStableKey_(row) {
   return JSON.stringify(Object.keys(row).sort().filter(k => k !== 'legacyAlias').map(k => [k, String(row[k] || '')]));
 }
@@ -205,7 +206,7 @@ function reportList_(clientId) {
   all.forEach(x => { if (x.row.replaces) replaced[String(x.row.replaces)] = true; });
   return all.filter(x => !replaced[x.id]).sort((a, b) => {
     const ta = iso_(a.row.submittedAt), tb = iso_(b.row.submittedAt);
-    return ta < tb ? 1 : ta > tb ? -1 : reportStableKey_(a.row).localeCompare(reportStableKey_(b.row));
+    return ta < tb ? 1 : ta > tb ? -1 : reportCompare_(reportStableKey_(a.row), reportStableKey_(b.row));
   }).map(reportRecord_);
 }
 
@@ -216,13 +217,14 @@ function saveReport(clientId, payload) {
   clientId = checkId_(clientId);
   payload = payload || {};
   const st = Object.assign({}, payload.state || {});
+  if (apiContext_ && typeof st.ukurTanggal === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(st.ukurTanggal)) st.ukurTanggal = st.ukurTanggal.slice(0, 10);
   ['tanggalReport', 'ukurTanggal'].forEach(k => { if (st[k] && !ymdOk_(k === 'ukurTanggal' ? String(st[k]) : String(st[k]).slice(0, 10))) throw new Error('Tanggal ' + k + ' tidak valid (YYYY-MM-DD, tanggal kalender nyata).'); });
   const json = JSON.stringify(st);
   if (json.length > MAX_RAW) throw new Error('Report terlalu panjang (maks. ±45.000 karakter).');
   if (apiContext_ && apiContext_.validateOnly) return;
   let replaces = String(payload.replaces || '').slice(0, 60);
   // opId = penanda operasi dari browser: retry setelah respons hilang mengembalikan hasil awal, bukan baris ganda
-  const opId = String(payload.opId || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  const opId = String(apiContext_ ? '' : (payload.opId || '')).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
   let metaError = '';
   const lock = coachWriteLock_();
   lock.waitLock(15000);

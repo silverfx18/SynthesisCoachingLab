@@ -1819,8 +1819,9 @@ function rkBarHtml() {
   const reps = CD.reports || [];
   const openRep = RK_OPEN ? reps.find(r => r.id === RK_OPEN && r.canRevise) : null;
   const busy = isBusy('rk') ? ' disabled' : '';
+  const pending = rkPendingRevision();
   return `
-        ${openRep ? `<button class="btn btn-p" id="rkSaveOver"${busy}>💾 Simpan ke versi ini (${esc(fmtDate(openRep.submittedAt))})</button><button class="btn btn-o" id="rkSave"${busy}>➕ Simpan sebagai versi baru</button>` : `<button class="btn btn-p" id="rkSave"${busy}>💾 Simpan versi baru</button>`}
+        ${pending ? `<button class="btn btn-p" id="rkSave"${busy}>Coba lagi revisi sebelumnya</button>` : openRep ? `<button class="btn btn-p" id="rkSaveOver"${busy}>💾 Simpan ke versi ini (${esc(fmtDate(openRep.submittedAt))})</button><button class="btn btn-o" id="rkSave"${busy}>➕ Simpan sebagai versi baru</button>` : `<button class="btn btn-p" id="rkSave"${busy}>💾 Simpan versi baru</button>`}
         <button class="btn btn-o" id="rkPrint">🖨️ Cetak / PDF</button>
         ${reps.length ? `<select class="inp" id="rkVer" style="max-width:240px"><option value="">Buka versi tersimpan…</option>${reps.map(r => `<option value="${esc(r.id)}"${r.id === RK_OPEN ? ' selected' : ''}>${esc(fmtDate(r.submittedAt))} · ${esc(String(r.data.coreProblem || '').slice(0, 30))}</option>`).join('')}</select>` : ''}
         <button class="btn btn-o" id="rkNew" style="padding:8px 10px">Report baru (kosong)</button>
@@ -1828,13 +1829,18 @@ function rkBarHtml() {
         <button class="btn btn-o" id="rkAiIn">📥 Tempel draf AI</button>
         <span class="stat-s" id="rkMsg">${esc(rkStatus())}</span>${rkStale() ? '<button class="btn btn-o" id="rkReload" style="padding:8px 10px">↻ Muat ulang daftar</button>' : ''}`;
 }
+function rkPendingRevision() {
+  if (!RK || !RK_OPEN) return false;
+  const key = JSON.stringify([CUR, OPEN_GEN, RK_EP, RK_OPEN, JSON.stringify(RK)]);
+  return !!RK_PEND[key];
+}
 function rkSyncBar() {   /* perbarui kontrol versi tanpa menyentuh isi editor */
   if (!$('rkBar') || !RK) return;
   $('rkBar').innerHTML = rkBarHtml();
   rkBindBar();
 }
 function rkBindBar() {
-  $('rkSave').addEventListener('click', () => rkSave(false));
+  $('rkSave').addEventListener('click', () => rkSave(rkPendingRevision()));
   if ($('rkSaveOver')) $('rkSaveOver').addEventListener('click', () => rkSave(true));
   if ($('rkReload')) $('rkReload').addEventListener('click', rkReload);
   $('rkPrint').addEventListener('click', () => window.print());
@@ -1975,7 +1981,7 @@ function rkNewOp() { return (window.crypto && crypto.randomUUID ? crypto.randomU
 async function rkSave(overwrite) {
   const cid = CUR, gen = OPEN_GEN;
   if (isBusy('rk') || !RK) return;   /* satu operasi simpan per editor, sampai hasil dan refresh selesai */
-  const openRep = overwrite && RK_OPEN ? (CD.reports || []).find(r => r.id === RK_OPEN && r.canRevise) : null;
+  const openRep = overwrite && RK_OPEN ? ((CD.reports || []).find(r => r.id === RK_OPEN && r.canRevise) || (rkPendingRevision() ? {id: RK_OPEN, submittedAt: ''} : null)) : null;
   if (overwrite && !openRep) { if ($('rkMsg')) $('rkMsg').textContent = 'Versi yang dibuka tidak bisa ditimpa. Simpan sebagai versi baru.'; return; }
   if (openRep && !confirm('Timpa versi ' + fmtDate(openRep.submittedAt) + ' dengan isi editor sekarang? Isi lama tidak tampil lagi di daftar versi, tetapi tetap tercatat di sheet.')) return;
   const snap = JSON.stringify(RK), ep = RK_EP;
