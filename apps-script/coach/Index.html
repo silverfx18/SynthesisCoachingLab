@@ -1821,7 +1821,7 @@ function rkBarHtml() {
   const busy = isBusy('rk') ? ' disabled' : '';
   const pending = rkPendingRevision();
   return `
-        ${pending ? `<button class="btn btn-p" id="rkSave"${busy}>Coba lagi revisi sebelumnya</button>` : openRep ? `<button class="btn btn-p" id="rkSaveOver"${busy}>💾 Simpan ke versi ini (${esc(fmtDate(openRep.submittedAt))})</button><button class="btn btn-o" id="rkSave"${busy}>➕ Simpan sebagai versi baru</button>` : `<button class="btn btn-p" id="rkSave"${busy}>💾 Simpan versi baru</button>`}
+        ${pending ? `<button class="btn btn-p" id="rkSave"${busy}>Coba lagi revisi sebelumnya</button><button class="btn btn-o" id="rkSaveNew"${busy}>Simpan sebagai versi baru</button>` : openRep ? `<button class="btn btn-p" id="rkSaveOver"${busy}>💾 Simpan ke versi ini (${esc(fmtDate(openRep.submittedAt))})</button><button class="btn btn-o" id="rkSave"${busy}>➕ Simpan sebagai versi baru</button>` : `<button class="btn btn-p" id="rkSave"${busy}>💾 Simpan versi baru</button>`}
         <button class="btn btn-o" id="rkPrint">🖨️ Cetak / PDF</button>
         ${reps.length ? `<select class="inp" id="rkVer" style="max-width:240px"><option value="">Buka versi tersimpan…</option>${reps.map(r => `<option value="${esc(r.id)}"${r.id === RK_OPEN ? ' selected' : ''}>${esc(fmtDate(r.submittedAt))} · ${esc(String(r.data.coreProblem || '').slice(0, 30))}</option>`).join('')}</select>` : ''}
         <button class="btn btn-o" id="rkNew" style="padding:8px 10px">Report baru (kosong)</button>
@@ -1840,7 +1840,12 @@ function rkSyncBar() {   /* perbarui kontrol versi tanpa menyentuh isi editor */
   rkBindBar();
 }
 function rkBindBar() {
-  $('rkSave').addEventListener('click', () => rkSave(rkPendingRevision()));
+  const retryAtBind = rkPendingRevision();
+  $('rkSave').addEventListener('click', () => {
+    if (retryAtBind && !rkPendingRevision()) { rkSyncBar(); if ($('rkMsg')) $('rkMsg').textContent = 'Draf berubah; pilih tindakan simpan lagi.'; return; }
+    rkSave(retryAtBind);
+  });
+  if ($('rkSaveNew')) $('rkSaveNew').addEventListener('click', () => rkSave(false));
   if ($('rkSaveOver')) $('rkSaveOver').addEventListener('click', () => rkSave(true));
   if ($('rkReload')) $('rkReload').addEventListener('click', rkReload);
   $('rkPrint').addEventListener('click', () => window.print());

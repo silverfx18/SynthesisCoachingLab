@@ -217,7 +217,11 @@ function saveReport(clientId, payload) {
   clientId = checkId_(clientId);
   payload = payload || {};
   const st = Object.assign({}, payload.state || {});
-  if (apiContext_ && typeof st.ukurTanggal === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(st.ukurTanggal)) st.ukurTanggal = st.ukurTanggal.slice(0, 10);
+  if (apiContext_ && typeof st.ukurTanggal === 'string' && st.ukurTanggal.length > 10) {
+    const tm = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})?$/.exec(st.ukurTanggal);
+    if (!tm || +tm[2] > 23 || +tm[3] > 59 || +tm[4] > 59 || !ymdOk_(tm[1]) || !isFinite(Date.parse(st.ukurTanggal.replace(' ', 'T')))) throw new Error('Tanggal ukurTanggal tidak valid.');
+    st.ukurTanggal = tm[1];
+  }
   ['tanggalReport', 'ukurTanggal'].forEach(k => { if (st[k] && !ymdOk_(k === 'ukurTanggal' ? String(st[k]) : String(st[k]).slice(0, 10))) throw new Error('Tanggal ' + k + ' tidak valid (YYYY-MM-DD, tanggal kalender nyata).'); });
   const json = JSON.stringify(st);
   if (json.length > MAX_RAW) throw new Error('Report terlalu panjang (maks. ±45.000 karakter).');

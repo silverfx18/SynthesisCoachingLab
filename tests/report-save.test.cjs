@@ -80,7 +80,7 @@ test('retry after failed append resolves the stamped legacy alias', () => {
 });
 
 test('Unicode-equivalent legacy values retain strict ordering', () => {
-  let rows=[{clientId:'A',submittedAt:'2026-01-01',_state:'Caf?'},{clientId:'A',submittedAt:'2026-01-01',_state:'Cafe\u0301'}];
+  let rows=[{clientId:'A',submittedAt:'2026-01-01',_state:'Caf\u00e9'},{clientId:'A',submittedAt:'2026-01-01',_state:'Cafe\u0301'}];
   const c=setup({REPORT_SHEET:'R',readSheet_:()=>rows,iso_:String,reportRecord_:x=>({id:x.id,text:x.row._state})});
   vm.runInContext(part(code,'function reportRows_(', '// Report untuk klien (laporan setelah sesi).'),c);
   const first=JSON.stringify(c.reportList_('A')); rows.reverse(); assert.equal(JSON.stringify(c.reportList_('A')),first);
@@ -106,4 +106,28 @@ test('failed revision remains retryable after refreshed list removes its target'
   const retry=vm.runInContext('rkSave(true)',c);
   assert.equal(calls[1].args[2].opId,calls[0].args[2].opId); assert.equal(calls[1].args[2].replaces,'v1');
   calls[1].resolve({id:'v2',savedAt:'2026-01-01',replaced:true}); await retry;
+});
+test('retry button bound after reload stops when editor input changes snapshot', () => {
+  const c=setup();
+  vm.runInContext(`let CUR='A',OPEN_GEN=1,RK={text:'old'},RK_EP=1,RK_OPEN='v1',RK_DIRTY=true,RK_PEND={},RK_LAST='',RK_NOTE='',CD={reports:[{id:'v2',canRevise:true,submittedAt:'2026-01-01',data:{}}],measurements:[]};
+    RK_PEND[JSON.stringify([CUR,OPEN_GEN,RK_EP,RK_OPEN,JSON.stringify(RK)])]='op1';
+    const els={}, handlers={}, calls=[]; function $(id){return els[id] ||= {innerHTML:'',textContent:'',addEventListener:(event,fn)=>handlers[id]=fn}};
+    const document={querySelectorAll:()=>[]}; const RK_FIELDS=[]; function esc(x){return String(x)} function fmtDate(x){return x} function isBusy(){return false} function rkStatus(){return ''} function rkShowStatus(){} function rkStale(){return false} function validYmd(){return true} function rkPreview(){} function rkSave(v){calls.push(v)} function rkReload(){} function rkAiImport(){} function copyText(){} function buildReportPrompt(){} function confirm(){return true} const window={print(){}};
+    ${part(html,'function rkBarHtml()', 'function rkBmiKat(')}`,c);
+  vm.runInContext('renderRK()',c);
+  assert.match(vm.runInContext("$('tabBody').innerHTML",c), /Coba lagi revisi sebelumnya/);
+  vm.runInContext("$('tabBody').oninput({target:{dataset:{rk:'text'},value:'edited'}}); handlers.rkSave()",c);
+  assert.equal(vm.runInContext('calls.length',c),0);
+  assert.match(vm.runInContext("$('rkMsg').textContent",c), /Draf berubah/);
+});
+test('API accepts supported timestamps and rejects malformed dates through wrapper', () => {
+  const harness=fs.readFileSync('tests/coach-api.test.cjs','utf8').split('const ctx = makeContext(), other = makeContext();')[0];
+  vm.runInNewContext(harness + `const ctx=makeContext();
+    const req=(id,date)=>({reqId:id,clientId:client.clientId,payload:{state:{ukurTanggal:date}}});
+    ctx.apiSaveReport(req('spacetime1','2026-01-01 00:00:00'));
+    assert.equal(JSON.parse(rows.ReportKlien[0]._state.slice(1)).ukurTanggal,'2026-01-01');
+    assert.throws(()=>ctx.apiSaveReport(req('badtime001','2026-01-01Tbad')),/tidak valid/);
+    assert.throws(()=>ctx.apiSaveReport(req('badtime002','2026-02-31 00:00:00')),/tidak valid/);
+    assert.throws(()=>ctx.apiSaveReport(req('badtime003','2026-01-01T25:00:00Z')),/tidak valid/);
+    assert.equal(rows.ReportKlien.length,1);`,{require,console});
 });
