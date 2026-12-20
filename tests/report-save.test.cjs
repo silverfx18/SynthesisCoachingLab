@@ -107,7 +107,7 @@ test('failed revision remains retryable after refreshed list removes its target'
   assert.equal(calls[1].args[2].opId,calls[0].args[2].opId); assert.equal(calls[1].args[2].replaces,'v1');
   calls[1].resolve({id:'v2',savedAt:'2026-01-01',replaced:true}); await retry;
 });
-test('retry button bound after reload stops when editor input changes snapshot', () => {
+test('double click retry after editing does not change action or send a save', () => {
   const c=setup();
   vm.runInContext(`let CUR='A',OPEN_GEN=1,RK={text:'old'},RK_EP=1,RK_OPEN='v1',RK_DIRTY=true,RK_PEND={},RK_LAST='',RK_NOTE='',CD={reports:[{id:'v2',canRevise:true,submittedAt:'2026-01-01',data:{}}],measurements:[]};
     RK_PEND[JSON.stringify([CUR,OPEN_GEN,RK_EP,RK_OPEN,JSON.stringify(RK)])]='op1';
@@ -116,8 +116,9 @@ test('retry button bound after reload stops when editor input changes snapshot',
     ${part(html,'function rkBarHtml()', 'function rkBmiKat(')}`,c);
   vm.runInContext('renderRK()',c);
   assert.match(vm.runInContext("$('tabBody').innerHTML",c), /Coba lagi revisi sebelumnya/);
-  vm.runInContext("$('tabBody').oninput({target:{dataset:{rk:'text'},value:'edited'}}); handlers.rkSave()",c);
+  vm.runInContext("$('tabBody').oninput({target:{dataset:{rk:'text'},value:'edited'}}); handlers.rkSave({detail:1}); handlers.rkSave({detail:2})",c);
   assert.equal(vm.runInContext('calls.length',c),0);
+  assert.equal(vm.runInContext("$('rkBar').innerHTML",c),'');
   assert.match(vm.runInContext("$('rkMsg').textContent",c), /Draf berubah/);
 });
 test('API accepts supported timestamps and rejects malformed dates through wrapper', () => {
@@ -130,4 +131,31 @@ test('API accepts supported timestamps and rejects malformed dates through wrapp
     assert.throws(()=>ctx.apiSaveReport(req('badtime002','2026-02-31 00:00:00')),/tidak valid/);
     assert.throws(()=>ctx.apiSaveReport(req('badtime003','2026-01-01T25:00:00Z')),/tidak valid/);
     assert.equal(rows.ReportKlien.length,1);`,{require,console});
+});
+test('save as new requires confirmation before RPC', async () => {
+  let calls=0, dialogs=0;
+  const c=setup({writeApi:()=>{calls++;},confirm:()=>{dialogs++;return false}});
+  vm.runInContext(`let CUR='A',OPEN_GEN=1,RK={text:'edited'},RK_EP=1,RK_OPEN='v1',RK_DIRTY=true,RK_PEND={},CD={reports:[]},BUSY={}; function isBusy(){return false} function $(){return null} ${part(html,'async function rkSave(', '/* ═════════')}`,c);
+  await vm.runInContext('rkSave(false)',c);
+  assert.equal(dialogs,1); assert.equal(calls,0);
+});
+test('Chrome double click on changed retry does not activate replacement button', {skip: process.platform !== 'win32' || !fs.existsSync('C:/Program Files/Google/Chrome/Application/chrome.exe')}, () => {
+  const os=require('node:os'), path=require('node:path'), cp=require('node:child_process');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'report-retry-'));
+  try {
+    const script=`let CUR='A',OPEN_GEN=1,RK={text:'old'},RK_EP=1,RK_OPEN='v1',RK_DIRTY=true,RK_PEND={},RK_LAST='',RK_NOTE='',CD={reports:[]};
+      RK_PEND[JSON.stringify([CUR,OPEN_GEN,RK_EP,RK_OPEN,JSON.stringify(RK)])]='op1';
+      let calls=[]; function $(id){return document.getElementById(id)} function esc(x){return String(x)} function fmtDate(x){return x} function isBusy(){return false} function rkStatus(){return ''} function rkShowStatus(){} function rkStale(){return false} function rkSave(v){calls.push(v)} function rkReload(){} function rkAiImport(){} function copyText(){} function buildReportPrompt(){};
+      ${part(html,'function rkBarHtml()', 'function renderRK()')}
+      rkSyncBar(); document.getElementById('draft').addEventListener('input',e=>{RK.text=e.target.value});
+      const input=document.getElementById('draft'); input.value='edited'; input.dispatchEvent(new Event('input',{bubbles:true}));
+      const box=$('rkSave').getBoundingClientRect(), x=box.x+box.width/2,y=box.y+box.height/2;
+      document.elementFromPoint(x,y).click(); document.elementFromPoint(x,y).click();
+      document.body.dataset.result=JSON.stringify({calls, label:document.elementFromPoint(x,y).textContent, message:$('rkMsg').textContent});`;
+    const file=path.join(dir,'test.html'); fs.writeFileSync(file,`<!doctype html><input id="draft"><div id="rkBar"></div><script>${script}</script>`);
+    const out=cp.execFileSync('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless','--disable-gpu','--no-first-run','--disable-extensions','--user-data-dir='+path.join(dir,'profile'),'--dump-dom','file:///'+file.replaceAll('\\','/')],{encoding:'utf8',timeout:30000,stdio:['ignore','pipe','ignore']});
+    const match=out.match(/data-result="([^"]+)"/); assert.ok(match, out);
+    const value=JSON.parse(match[1].replaceAll('&quot;','"').replaceAll('&amp;','&'));
+    assert.deepEqual(value.calls,[]); assert.match(value.label,/Coba lagi/); assert.match(value.message,/Draf berubah/);
+  } finally { fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:200}); }
 });

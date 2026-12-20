@@ -1842,7 +1842,7 @@ function rkSyncBar() {   /* perbarui kontrol versi tanpa menyentuh isi editor */
 function rkBindBar() {
   const retryAtBind = rkPendingRevision();
   $('rkSave').addEventListener('click', () => {
-    if (retryAtBind && !rkPendingRevision()) { rkSyncBar(); if ($('rkMsg')) $('rkMsg').textContent = 'Draf berubah; pilih tindakan simpan lagi.'; return; }
+    if (retryAtBind && !rkPendingRevision()) { if ($('rkMsg')) $('rkMsg').textContent = 'Draf berubah; pilih tindakan simpan lagi.'; return; }
     rkSave(retryAtBind);
   });
   if ($('rkSaveNew')) $('rkSaveNew').addEventListener('click', () => rkSave(false));
@@ -1988,6 +1988,7 @@ async function rkSave(overwrite) {
   if (isBusy('rk') || !RK) return;   /* satu operasi simpan per editor, sampai hasil dan refresh selesai */
   const openRep = overwrite && RK_OPEN ? ((CD.reports || []).find(r => r.id === RK_OPEN && r.canRevise) || (rkPendingRevision() ? {id: RK_OPEN, submittedAt: ''} : null)) : null;
   if (overwrite && !openRep) { if ($('rkMsg')) $('rkMsg').textContent = 'Versi yang dibuka tidak bisa ditimpa. Simpan sebagai versi baru.'; return; }
+  if (!overwrite && !confirm('Simpan isi editor sebagai versi baru?')) return;
   if (openRep && !confirm('Timpa versi ' + fmtDate(openRep.submittedAt) + ' dengan isi editor sekarang? Isi lama tidak tampil lagi di daftar versi, tetapi tetap tercatat di sheet.')) return;
   const snap = JSON.stringify(RK), ep = RK_EP;
   /* opId sama dipakai ulang bila retry atas isi dan target yang sama: server tidak menulis dua kali */
